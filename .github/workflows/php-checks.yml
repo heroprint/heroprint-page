@@ -18,6 +18,8 @@ jobs:
         run: php tests/quote_pdf_test.php
       - name: Portal foundation tests
         run: php tests/customer_portal_test.php
+      - name: Order portal dispatch regression
+        run: php -r '$_GET["view"]="order"; unset($_SERVER["HTTPS"]); require "angebot/index.php";' | grep -Fx 'HTTPS erforderlich.'
       - name: JavaScript syntax
         run: node --check admin/quote-editor.js
   mariadb-migration:

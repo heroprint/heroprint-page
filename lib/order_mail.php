@@ -20,7 +20,10 @@ function hp_order_notify(PDO $db,array $config,int $id,string $kind,bool $retry=
    $body=$testPrefix."Vielen Dank für deine Bestellung.\nAuftrag: $number\nAngebot: $quote / V".$c['version']."\nGesamt: $total\n";
    foreach($c['items'] as $i)$body.="\n".$i['quantity'].' × '.$i['label'].' | '.number_format($i['total_cents']/100,2,',','.').' EUR';
    $body.="\n\nLieferanschrift:\n".hp_address_text(json_decode($o['shipping_address'],true,512,JSON_THROW_ON_ERROR))."\n\nRechnungsanschrift:\n".hp_address_text(json_decode($o['billing_address'],true,512,JSON_THROW_ON_ERROR))."\n\nLieferung: ".$c['delivery']."\nZahlung: ".$c['payment']."\nWiderruf: ".$c['withdrawal']."\nAnbieter: ".$c['issuer_name']." | ".$c['issuer_address']."\n".$c['tax_note']."\nWeitere Vertragsinformationen: ".($c['legal_url']?:'Im Testmodus nicht hinterlegt')."\nDatenschutz: ".($c['privacy_url']?:'Im Testmodus nicht hinterlegt')."\n\nViele Grüße\nHEROPRINT";
-   hp_portal_mail($config,$o['customer_email'],$testPrefix."Auftragsbestätigung $number",$body,$o['pdf_snapshot'],$quote.'.pdf');
+   require_once __DIR__.'/order_processing.php';
+   $url=hp_order_access_issue($db,$id);
+   $body.="\n\nÜber deinen persönlichen Auftragsstatus kannst du jederzeit den aktuellen Bearbeitungsstand, Zahlungen und verfügbare Dokumente einsehen. Der Link ist 90 Tage gültig.";
+   hp_portal_mail($config,$o['customer_email'],$testPrefix."Auftragsbestätigung $number",$body,$o['pdf_snapshot'],$quote.'.pdf',[['label'=>'Auftragsstatus ansehen','url'=>$url]]);
   }
   $status='sent';
  }catch(Throwable $e){error_log('HEROPRINT order notification: '.get_class($e));}

@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-if(($_GET['view']??'')==='order'){require dirname(__DIR__).'/lib/order_status_page.php';exit;}
+if(($_GET['view']??'')==='order'){ini_set('display_errors','0');try{require dirname(__DIR__).'/lib/order_status_page.php';}catch(Throwable $e){error_log('HEROPRINT order dispatch: '.get_class($e));http_response_code(503);echo 'Auftragsstatus derzeit nicht verfügbar. Bitte kontaktiere info@heroprint.de.';}exit;}
 ini_set('display_errors','0');
 header('Cache-Control: no-store, private');header('X-Robots-Tag: noindex, nofollow');header('Referrer-Policy: no-referrer');header('X-Content-Type-Options: nosniff');header('X-Frame-Options: DENY');header("Content-Security-Policy: default-src 'none'; style-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'");
 if(empty($_SERVER['HTTPS'])||$_SERVER['HTTPS']==='off'){http_response_code(403);exit('HTTPS erforderlich.');}

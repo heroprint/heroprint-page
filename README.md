@@ -72,3 +72,6 @@ Import 007 after 005 and 006. Vorkasse is a payment request, not an advance tax 
 
 ### 1.3 hotfix: offer and order links
 Upload admin/, lib/, angebot/ and optionally auftrag/ (legacy compatibility). No new SQL. Offer mail has a primary acceptance and secondary decline action; both require explicit confirmation on the portal. If portal is disabled or recipient is not permitted in test mode, PDF-only sending requires explicit acknowledgement. Do not enable live mode without legal review. Existing offers can receive a new link through Portalbedingungen / Annahmelink if conditions exist and mode allows. Order status uses /angebot/index.php?view=order&token=...; reissue status links after deployment. Old /auftrag/ links are supported by the legacy wrapper if deployed. Real STRATO route and SMTP must be tested manually.
+
+### Hotfix 02
+Order status renderer uses distinct helper names to prevent PHP function redeclaration when included by the quote portal. The automatic customer order confirmation now issues and includes a 90-day order status link. Manual reissue remains available. No database changes. Update admin/, lib/, angebot/ (retain .htaccess). Test fresh acceptance and manual reissue; CI exercises the actual dispatch without private configuration. Existing confirmations do not change.

@@ -69,3 +69,5 @@ verify(str_contains($html,'&amp;intent=decline'),'Decline URL escaped');
 verify(str_contains(hp_mail_action_text($actions),'intent=decline'),'Plain text decline link');
 verify(str_contains($url,'/angebot/index.php?view=order&token='),'Order URL uses existing portal entry');
 verify(is_file(__DIR__.'/../lib/order_status_page.php'),'Order status handler present');
+
+$handler=file_get_contents(__DIR__.'/../lib/order_status_page.php');verify(!preg_match('/function\\s+(h|money)\\s*\\(/',$handler),'Order status helpers do not collide with quote portal');
