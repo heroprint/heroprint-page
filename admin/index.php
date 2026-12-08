@@ -1,0 +1,100 @@
+<?php
+declare(strict_types=1);
+ini_set('display_errors','0');
+header('Cache-Control: no-store, private');
+header('X-Robots-Tag: noindex, nofollow');
+header('X-Content-Type-Options: nosniff');
+header('X-Frame-Options: DENY');
+header("Content-Security-Policy: default-src 'none'; style-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'");
+header('Referrer-Policy: no-referrer');
+if (empty($_SERVER['HTTPS']) || $_SERVER['HTTPS']==='off') { http_response_code(403); exit('HTTPS erforderlich.'); }
+session_name('HEROPRINTADMIN');
+ini_set('session.use_strict_mode','1');
+session_set_cookie_params(['lifetime'=>0,'path'=>'/admin/','secure'=>true,'httponly'=>true,'samesite'=>'Strict']);
+session_start();
+if (isset($_SESSION['last']) && time()-$_SESSION['last']>1800) { $_SESSION=[]; session_regenerate_id(true); }
+$_SESSION['csrf'] ??= bin2hex(random_bytes(32));
+function h(string|int|float|null $v): string { return htmlspecialchars((string)$v,ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8'); }
+function post(string $k): string { return is_string($_POST[$k]??null)?trim($_POST[$k]):''; }
+function go(): never { header('Location: ./',true,303); exit; }
+function csrf(): void { if(!hash_equals($_SESSION['csrf'],post('csrf'))) { http_response_code(403); exit('Ungültige Sitzung.'); } }
+$statuses=['Neu','In Prüfung','Angebot erstellt','In Produktion','Abgeschlossen','Abgelehnt'];
+try {
+    $config=require dirname(__DIR__,2).'/heroprint-private/contact-config.php';
+    require dirname(__DIR__).'/lib/database.php';
+    $db=hp_db($config);
+    if(empty($config['admin_password_hash']) || empty($config['admin_username'])) throw new RuntimeException('Admin config missing');
+    $error='';
+    if($_SERVER['REQUEST_METHOD']==='POST'){
+        csrf(); $action=post('action');
+        if($action==='login' && empty($_SESSION['auth'])){
+            $bucket=hash_hmac('sha256',$_SERVER['REMOTE_ADDR']??'unknown',$config['rate_limit_key']);
+            // Atomic counter; shared across sessions for this IP.
+            $now=time();
+            $q=$db->prepare('INSERT INTO login_attempts(bucket,attempts,expires_at) VALUES (?,1,?) ON DUPLICATE KEY UPDATE attempts=IF(expires_at<=?,1,attempts+1), expires_at=IF(expires_at<=?,VALUES(expires_at),expires_at)');
+            $q->execute([$bucket,$now+900,$now,$now]);
+            $q=$db->prepare('SELECT attempts FROM login_attempts WHERE bucket=?'); $q->execute([$bucket]); $attempts=(int)$q->fetchColumn();
+            $password=post('password');
+            if($attempts<=5 && strlen($password)<=1024 && password_verify($password,$config['admin_password_hash']) && hash_equals($config['admin_username'],post('username'))){
+                session_regenerate_id(true); $_SESSION=['auth'=>true,'last'=>time(),'csrf'=>bin2hex(random_bytes(32))];
+                $db->prepare('DELETE FROM login_attempts WHERE bucket=?')->execute([$bucket]); go();
+            }
+            $error=$attempts>5?'Zu viele Anmeldeversuche. Bitte später erneut versuchen.':'Anmeldung fehlgeschlagen.';
+        } elseif(!empty($_SESSION['auth'])){
+            if($action==='logout'){ $_SESSION=[]; session_destroy(); setcookie(session_name(),'', ['expires'=>1,'path'=>'/admin/','secure'=>true,'httponly'=>true,'samesite'=>'Strict']); go(); }
+            $id=post('id');
+            if($action==='save'){
+                $status=post('status'); $notes=post('notes'); $amount=post('amount');
+                if(!in_array($status,$statuses,true)||strlen($notes)>20000||($amount!==''&&!preg_match('/^\d{1,10}(?:\.\d{1,2})?$/D',$amount))) throw new InvalidArgumentException('Invalid edit');
+                $db->beginTransaction();
+                try{
+                    $q=$db->prepare('SELECT status FROM requests WHERE request_id=? FOR UPDATE');$q->execute([$id]);$old=$q->fetchColumn();
+                    if($old!==false){
+                        $db->prepare('UPDATE requests SET status=?,notes=?,amount=? WHERE request_id=?')->execute([$status,$notes,$amount===''?null:$amount,$id]);
+                        $db->prepare('INSERT INTO request_history(request_id,event) VALUES (?,?)')->execute([$id,$old===$status?'Details aktualisiert':'Status: '.$old.' → '.$status]);
+                    }
+                    $db->commit();
+                }catch(Throwable $e){if($db->inTransaction())$db->rollBack();throw $e;}
+            } elseif(in_array($action,['archive','restore','delete'],true)){
+                if($action==='delete') $db->prepare('DELETE FROM requests WHERE request_id=? AND archived=1')->execute([$id]);
+                else $db->prepare('UPDATE requests SET archived=? WHERE request_id=?')->execute([$action==='archive'?1:0,$id]);
+            }
+            go();
+        }
+    }
+    $auth=!empty($_SESSION['auth']);
+    if($auth){
+        $_SESSION['last']=time();
+        $q=is_string($_GET['q']??null)?substr($_GET['q'],0,200):'';
+        $filter=is_string($_GET['status']??null)?$_GET['status']:'';
+        $archive=($_GET['archive']??'')==='1';
+        $where='WHERE archived=?'; $args=[$archive?1:0];
+        if(in_array($filter,$statuses,true)){ $where.=' AND status=?'; $args[]=$filter; }
+        if($q!==''){ $where.=' AND (request_id LIKE ? OR name LIKE ? OR email LIKE ? OR project LIKE ?)'; for($i=0;$i<4;$i++)$args[]='%'.$q.'%'; }
+        if(($_GET['export']??'')==='csv'){
+            $stmt=$db->prepare('SELECT request_id,created_at,name,email,model_url,project,status,notes,amount,internal_mail,customer_mail FROM requests '.$where.' ORDER BY created_at DESC,request_id DESC');$stmt->execute($args);
+            header('Content-Type: text/csv; charset=utf-8');header('Content-Disposition: attachment; filename="heroprint-anfragen.csv"');
+            $out=fopen('php://output','w');fwrite($out,"\xEF\xBB\xBF");
+            fputcsv($out,['ID','UTC','Name','E-Mail','Modell','Projekt','Status','Notizen','Betrag','Interne Mail','Kundenmail'],';','"','');
+            while($row=$stmt->fetch(PDO::FETCH_NUM)){ $row=array_map(static fn($v)=>preg_match('/^[\x00-\x20]*[=+@-]|^[\t\r\n]/',(string)$v)?"'".$v:$v,$row);fputcsv($out,$row,';','"',''); } exit;
+        }
+        $page=max(1,min(100000,(int)($_GET['page']??1)));$offset=($page-1)*30;
+        $stmt=$db->prepare('SELECT * FROM requests '.$where.' ORDER BY created_at DESC,request_id DESC LIMIT 31 OFFSET '.$offset);$stmt->execute($args);$rows=$stmt->fetchAll();$more=count($rows)>30;if($more)array_pop($rows);
+        $stats=$db->query("SELECT COUNT(*) total, COALESCE(SUM(status='Neu'),0) fresh, COALESCE(SUM(status='In Produktion'),0) production, COALESCE(SUM(status='Abgeschlossen'),0) done FROM requests WHERE archived=0")->fetch();
+        $history=$db->prepare('SELECT changed_at,event FROM request_history WHERE request_id=? ORDER BY id DESC LIMIT 20');
+    }
+} catch(Throwable $e){ error_log('HEROPRINT admin: '.get_class($e));http_response_code(503);exit('Management derzeit nicht verfügbar. Datenbank und Konfiguration prüfen.'); }
+function token(): string {return '<input type="hidden" name="csrf" value="'.h($_SESSION['csrf']).'">';}
+function linkq(array $changes): string {return '?'.h(http_build_query(array_merge($_GET,$changes)));}
+?>
+<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>HEROPRINT Management</title><link rel="stylesheet" href="admin.css"></head><body><main>
+<header><div><strong class="brand">HEROPRINT</strong><small>PROJECT MANAGEMENT · 1.0</small></div><?php if($auth): ?><form method="post"><?=token()?><button name="action" value="logout">Abmelden</button></form><?php endif; ?></header>
+<?php if(!$auth): ?>
+<section class="login panel"><h1>Administration</h1><p>Geschützter Zugang zur Anfrageverwaltung.</p><?php if($error): ?><p class="error"><?=h($error)?></p><?php endif; ?><form method="post"><?=token()?><label>Benutzername<input name="username" autocomplete="username" required></label><label>Passwort<input type="password" name="password" autocomplete="current-password" required></label><button class="primary" name="action" value="login">Anmelden</button></form></section>
+<?php else: ?>
+<h1>Übersicht</h1><div class="stats"><?php foreach(['total'=>'Anfragen gesamt','fresh'=>'Neu','production'=>'In Produktion','done'=>'Abgeschlossen'] as $k=>$label): ?><div class="panel"><b><?=h($stats[$k])?></b><small><?=h($label)?></small></div><?php endforeach; ?></div>
+<section class="panel"><h2>Projektanfragen</h2><form method="get" class="filters"><input name="q" value="<?=h($q)?>" placeholder="ID, Kunde, Projekt …"><select name="status"><option value="">Alle Status</option><?php foreach($statuses as $s): ?><option <?=($s===$filter?'selected':'')?>><?=h($s)?></option><?php endforeach; ?></select><select name="archive"><option value="0">Aktiv</option><option value="1" <?=$archive?'selected':''?>>Archiv</option></select><button class="primary">Filtern</button><a class="button" href="<?=linkq(['export'=>'csv'])?>">CSV exportieren</a></form></section>
+<?php if(!$rows): ?><p>Keine Anfragen gefunden.</p><?php endif; ?>
+<?php foreach($rows as $r): ?><details class="panel request"><summary><span class="id"><?=h($r['request_id'])?></span> <strong><?=h($r['name'])?></strong><span class="pill"><?=h($r['status'])?></span><small><?=h((new DateTimeImmutable($r['created_at'],new DateTimeZone('UTC')))->setTimezone(new DateTimeZone('Europe/Berlin'))->format('d.m.Y H:i'))?></small></summary><div class="detail"><p><a href="mailto:<?=h($r['email'])?>?subject=<?=h(rawurlencode('Re: ['.$r['request_id'].'] HEROPRINT'))?>"><?=h($r['email'])?></a></p><p class="project"><?=h($r['project'])?></p><?php if($r['model_url'] && in_array(strtolower((string)parse_url($r['model_url'],PHP_URL_SCHEME)),['http','https'],true)): ?><p><a href="<?=h($r['model_url'])?>" target="_blank" rel="noopener noreferrer">3D-Modell ansehen ↗</a></p><?php endif; ?><p class="mail">Interne Mail: <?=h($r['internal_mail'])?> · Kundenmail: <?=h($r['customer_mail'])?></p><form method="post"><?=token()?><input type="hidden" name="id" value="<?=h($r['request_id'])?>"><label>Status<select name="status"><?php foreach($statuses as $s): ?><option <?=$s===$r['status']?'selected':''?>><?=h($s)?></option><?php endforeach; ?></select></label><label>Auftragswert (€)<input type="number" step="0.01" min="0" name="amount" value="<?=h($r['amount'])?>"></label><label>Interne Notizen<textarea name="notes" rows="4" maxlength="5000"><?=h($r['notes'])?></textarea></label><button class="primary" name="action" value="save">Speichern</button> <button name="action" value="<?=$archive?'restore':'archive'?>"><?=$archive?'Wiederherstellen':'Archivieren'?></button></form><?php if($archive): ?><form method="post"><?=token()?><input type="hidden" name="id" value="<?=h($r['request_id'])?>"><details><summary>Endgültig löschen …</summary><p>Dieser Vorgang kann nicht rückgängig gemacht werden.</p><button class="danger" name="action" value="delete">Anfrage endgültig löschen</button></details></form><?php endif; ?><h3>Verlauf</h3><?php $history->execute([$r['request_id']]); foreach($history->fetchAll() as $event): ?><p><small><?=h($event['changed_at'])?> UTC · <?=h($event['event'])?></small></p><?php endforeach; ?></div></details><?php endforeach; ?>
+<nav><?php if($page>1): ?><a href="<?=linkq(['page'=>$page-1])?>">← Zurück</a><?php endif; ?><?php if($more): ?><a href="<?=linkq(['page'=>$page+1])?>">Weiter →</a><?php endif; ?></nav>
+<?php endif; ?></main></body></html>
