@@ -1,0 +1,43 @@
+name: PHP checks
+on:
+  push:
+    branches: ['feature/quote-management']
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  lint-and-pdf:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: PHP runtime
+        run: php -v
+      - name: PHP lint
+        run: find admin lib -name '*.php' -print0 | xargs -0 -n1 php -l
+      - name: PDF smoke tests
+        run: php tests/quote_pdf_test.php
+      - name: JavaScript syntax
+        run: node --check admin/quote-editor.js
+  mariadb-migration:
+    runs-on: ubuntu-latest
+    services:
+      mariadb:
+        image: mariadb:11.8
+        env:
+          MARIADB_ROOT_PASSWORD: test-root-only
+          MARIADB_DATABASE: hp_test
+          MARIADB_USER: hp_test
+          MARIADB_PASSWORD: hp_test
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="healthcheck.sh --connect --innodb_initialized"
+          --health-interval=10s --health-timeout=5s --health-retries=10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install test dependencies
+        run: sudo apt-get update && sudo apt-get install -y mariadb-client php-mysql php-mbstring
+      - name: Install original schema
+        run: mariadb -h 127.0.0.1 -u hp_test -php_test hp_test < install/schema.sql
+      - name: Test upgrade and data persistence
+        run: php tests/migration_test.php
