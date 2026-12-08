@@ -20,3 +20,23 @@ $pdf=hp_pdf($quote,$q->fetchAll(),['name'=>'Test','address'=>'Teststraße 1','ta
 $db->prepare("UPDATE hp_quotes SET pdf_snapshot=?,status='sent',total_cents=3660 WHERE id=?")->execute([$pdf,$qid]);
 $q=$db->prepare('SELECT pdf_snapshot FROM hp_quotes WHERE id=?');$q->execute([$qid]);verify($q->fetchColumn()===$pdf,'Binary PDF round trip');
 try{$db->prepare('DELETE FROM requests WHERE request_id=?')->execute([$id]);throw new RuntimeException('Unexpected deletion');}catch(PDOException $e){verify($e->getCode()==='23000','Linked request protected');}
+
+require __DIR__.'/../lib/customer_portal.php';
+foreach(explode(';',file_get_contents(__DIR__.'/../install/004_customer_portal.sql')) as $statement){if(trim($statement)!=='')$db->exec($statement);}
+$db->exec("UPDATE hp_settings SET setting_value='1' WHERE setting_key='portal_enabled'");
+foreach(['issuer_name'=>'Test HEROPRINT','issuer_address'=>'Teststraße 1','portal_privacy_url'=>'https://example.invalid/privacy','portal_legal_url'=>'https://example.invalid/legal','portal_test_email'=>'test@example.invalid'] as $k=>$v)$db->prepare('UPDATE hp_settings SET setting_value=? WHERE setting_key=?')->execute([$v,$k]);
+$db->prepare("UPDATE hp_quotes SET delivery_status='sent' WHERE id=?")->execute([$qid]);
+$db->prepare("INSERT INTO hp_portal_terms(quote_id,delivery,payment,withdrawal) VALUES (?,'Versand inklusive, 5 Tage','Vorkasse','Testbedingungen – nicht für echte Kunden')")->execute([$qid]);
+$q=$db->prepare('SELECT * FROM hp_quotes WHERE id=?');$q->execute([$qid]);$quote=$q->fetch();
+$db->beginTransaction();$oldToken=hp_portal_issue_locked($db,$quote,hp_portal_settings($db));$db->commit();
+$db->beginTransaction();$token=hp_portal_issue_locked($db,$quote,hp_portal_settings($db));$db->commit();
+try{hp_portal_load($db,$oldToken);throw new RuntimeException('Revoked token accepted');}catch(InvalidArgumentException $e){verify(true,'Old token invalidated');}
+verify(hp_portal_load($db,$token)['decision']===null,'GET-like load does not accept');
+$a=['first_name'=>'Max','last_name'=>'Müller','street'=>'Musterstraße','house_number'=>'12a','postal_code'=>'58239','city'=>'Schwerte'];
+$b=array_replace($a,['city'=>'Dortmund','postal_code'=>'44135']);
+try{hp_portal_decide($db,$token,'accepted',[],$b);throw new RuntimeException('Invalid address accepted');}catch(InvalidArgumentException $e){verify(true,'Invalid address rejected');}
+$r=hp_portal_decide($db,$token,'accepted',$a,$b,'Test');verify($r['created']&&str_starts_with($r['order_number'],'AUF-'),'Order created');
+$r2=hp_portal_decide($db,$token,'accepted',$a,$b);verify(!$r2['created']&&$r2['order_number']===$r['order_number'],'Duplicate acceptance idempotent');
+$q=$db->prepare('SELECT * FROM hp_orders WHERE quote_id=?');$q->execute([$qid]);$o=$q->fetch();verify(json_decode($o['billing_address'],true)['city']==='Dortmund','Separate billing address stored');verify((int)$o['total_cents']===3660,'Accepted total immutable');verify((int)$o['is_test']===1,'Test order isolated from live metrics');
+$q=$db->prepare('SELECT status FROM requests WHERE request_id=?');$q->execute([$id]);verify($q->fetchColumn()==='Angebot angenommen','Request updated');
+$db->prepare("UPDATE hp_customer_tokens SET expires_at='2000-01-01 00:00:00' WHERE quote_id=?")->execute([$qid]);try{hp_portal_load($db,$token);throw new RuntimeException('Expired token accepted');}catch(InvalidArgumentException $e){verify(true,'Expired link rejected');}

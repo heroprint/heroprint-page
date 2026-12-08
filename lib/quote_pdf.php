@@ -40,7 +40,7 @@ function hp_pdf(array $q,array $items,array $issuer):string{
  if($y<170){$finish();$start();}
  $text(42,$y-12,'Gesamtbetrag',15,true);$text(410,$y-12,$money($q['total_cents']),15,true,'0.03 0.45 0.75');$y-=40;
  foreach($wrap($issuer['tax_note'],82) as $line){if($y<65){$finish();$start();}$text(42,$y,$line,10);$y-=14;}
- if($y<70){$finish();$start();}$text(42,$y-12,'Rückfragen und Annahme bitte per E-Mail unter Angabe der Angebotsnummer.',9);
+ if($y<70){$finish();$start();}$text(42,$y-12,'Annahme gemäß Angebots-E-Mail; Rückfragen bitte mit Angebotsnummer.',9);
  $finish();
  $objects[1]='<< /Type /Catalog /Pages 2 0 R >>';$objects[3]='<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>';$objects[4]='<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>';
  $kids=[];foreach($pages as $i=>$content){$p=5+2*$i;$c=$p+1;$kids[]="$p 0 R";$objects[$p]="<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents $c 0 R >>";$objects[$c]="<< /Length ".strlen($content)." >>\nstream\n".$content."endstream";}
