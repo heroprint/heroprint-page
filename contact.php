@@ -96,8 +96,45 @@ try {
     $mail->setFrom('anfrage@heroprint.de', 'HEROPRINT Website');
     $mail->addAddress('info@heroprint.de'); $mail->addReplyTo($email, $name);
     $mail->Subject = 'Neue Projektanfrage | HEROPRINT';
-    $mail->isHTML(false);
-    $mail->Body = "Neue Projektanfrage\n\nName: $name\nE-Mail: $email\nModell-Link: " . ($url ?: 'Nicht angegeben') . "\n\nProjektbeschreibung:\n$project";
+    $mail->AltBody = "Neue Projektanfrage\n\nName: $name\nE-Mail: $email\nModell-Link: " . ($url ?: 'Nicht angegeben') . "\n\nProjektbeschreibung:\n$project";
+    $escape = static fn(string $value): string => htmlspecialchars($value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+    $safeName = $escape($name);
+    $safeEmail = $escape($email);
+    $safeProject = nl2br($escape($project), false);
+    $replyLink = $escape('mailto:' . rawurlencode($email) . '?subject=' . rawurlencode('Re: Deine Projektanfrage | HEROPRINT'));
+    $model = '<p style="color:#64748b;margin:0">Kein Modell-Link angegeben.</p>';
+    if ($url !== '') {
+        $safeUrl = $escape($url);
+        $host = $escape((string)parse_url($url, PHP_URL_HOST));
+        $model = '<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td bgcolor="#e0f2fe" style="padding:16px;border-radius:8px;word-break:break-all"><strong style="color:#075985">' . $host . '</strong><br><a href="' . $safeUrl . '" style="color:#0369a1;font-weight:bold">Eingereichtes 3D-Modell ansehen &#8599;</a><br><span style="font-size:12px;color:#475569">' . $safeUrl . '</span></td></tr></table>';
+    }
+    $mail->isHTML(true);
+    $mail->Body = <<<HTML
+<!doctype html>
+<html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head>
+<body style="margin:0;padding:0;background:#e8edf3;font-family:Arial,Helvetica,sans-serif;color:#101827">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="#e8edf3"><tr><td align="center" style="padding:24px 10px">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:640px;background:#ffffff;border-radius:12px;overflow:hidden">
+<tr><td bgcolor="#0b1019" style="padding:28px 30px;border-bottom:4px solid #16bde9">
+<div style="font-size:30px;font-weight:bold;letter-spacing:2px;color:#24c9ed">HEROPRINT</div>
+<div style="font-size:11px;letter-spacing:1px;color:#a6b0bd;margin-top:8px">3D-DRUCK &middot; CAD &middot; KLEINSERIE</div></td></tr>
+<tr><td style="padding:30px;background:#ffffff">
+<div style="font-size:11px;color:#64748b;letter-spacing:1px;font-weight:bold">WEBSITE-KONTAKTFORMULAR</div>
+<h1 style="font-size:26px;margin:10px 0;color:#101827">Neue Projektanfrage</h1>
+<p style="color:#475569;font-size:15px;line-height:1.6;margin:0 0 24px">Eine neue Anfrage wurde über deine HEROPRINT-Website eingereicht.</p>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="#f1f5f9" style="border-radius:8px">
+<tr><td style="padding:18px 18px 6px;font-size:11px;letter-spacing:1px;color:#64748b;font-weight:bold">KUNDENINFORMATIONEN</td></tr>
+<tr><td style="padding:10px 18px;border-bottom:1px solid #dbe3ec"><span style="font-size:12px;color:#64748b">Name</span><br><strong style="font-size:16px;color:#101827;word-break:break-word">$safeName</strong></td></tr>
+<tr><td style="padding:12px 18px 18px"><span style="font-size:12px;color:#64748b">E-Mail-Adresse</span><br><a href="$replyLink" style="color:#0369a1;word-break:break-all">$safeEmail</a></td></tr></table>
+<h2 style="font-size:17px;margin:24px 0 10px;color:#101827">Projektbeschreibung</h2>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="#f1f5f9"><tr><td style="padding:18px;line-height:1.65;font-size:15px;color:#334155;word-break:break-word;overflow-wrap:anywhere">$safeProject</td></tr></table>
+<h2 style="font-size:17px;margin:24px 0 10px;color:#101827">3D-Modell</h2>
+$model
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:24px"><tr><td align="center" bgcolor="#0878d1" style="border-radius:8px"><a href="$replyLink" style="display:block;padding:15px;color:#ffffff;text-decoration:none;font-weight:bold">Kundenanfrage beantworten &#8594;</a></td></tr></table>
+<p style="font-size:12px;color:#16834a;margin:22px 0 0">&#10003; Cloudflare-Sicherheitsprüfung bestanden</p>
+</td></tr><tr><td align="center" bgcolor="#0b1019" style="padding:20px;color:#a6b0bd;font-size:12px;line-height:1.6">Automatisch generiert über www.heroprint.de<br>HEROPRINT &middot; Interne Projektanfrage</td></tr>
+</table></td></tr></table></body></html>
+HTML;
     $mail->send();
     reply(200, 'Anfrage versendet.');
 } catch (Throwable $e) {
