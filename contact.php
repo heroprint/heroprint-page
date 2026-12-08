@@ -53,14 +53,13 @@ if ($name === '' || strlen($name) > 480 || preg_match('/[\r\n\x00]/', $name) ||
 if ($token === '' || strlen($token) > 2048) reply(400, 'Bitte bestätige die Sicherheitsprüfung.');
 
 try {
-    // Config must be outside the hosting package's public htdocs directory.
-    $root = realpath($_SERVER['DOCUMENT_ROOT'] ?? '');
-    $dir = __DIR__;
-    while (basename($dir) !== 'htdocs' && dirname($dir) !== $dir) $dir = dirname($dir);
-    if (basename($dir) !== 'htdocs') throw new RuntimeException('Public root not found');
-    $private = dirname($dir) . '/heroprint-private';
+    $stage = 'config';
+    // STRATO SFTP: /home and /heroprint-private are siblings.
+    $private = dirname(__DIR__) . '/heroprint-private';
+    if (!is_readable($private . '/contact-config.php')) throw new RuntimeException('Configuration unavailable');
     $config = require $private . '/contact-config.php';
     if (!is_array($config) || empty($config['smtp_password']) || empty($config['turnstile_secret']) || empty($config['rate_limit_key'])) throw new RuntimeException('Configuration missing');
+    $stage = 'rate-limit';
     $rateDir = $private . '/rate-limit';
     if (!is_dir($rateDir) && !mkdir($rateDir, 0700, true) && !is_dir($rateDir)) throw new RuntimeException('Rate limit unavailable');
     $ip = $_SERVER['REMOTE_ADDR'] ?? 'unknown';
@@ -73,6 +72,7 @@ try {
             if (preg_match('/\/[a-f0-9]{64}\.json$/', $path) && filemtime($path) < time() - 86400) @unlink($path);
         }
     }
+    $stage = 'turnstile';
     $ch = curl_init('https://challenges.cloudflare.com/turnstile/v0/siteverify');
     curl_setopt_array($ch, [CURLOPT_POST => true, CURLOPT_POSTFIELDS => http_build_query(['secret'=>$config['turnstile_secret'], 'response'=>$token]), CURLOPT_RETURNTRANSFER=>true, CURLOPT_CONNECTTIMEOUT=>5, CURLOPT_TIMEOUT=>10]);
     $body = curl_exec($ch); $code = curl_getinfo($ch, CURLINFO_RESPONSE_CODE); curl_close($ch);
@@ -80,11 +80,14 @@ try {
     $verify = json_decode($body, true);
     if (($verify['success'] ?? false) !== true || ($verify['action'] ?? '') !== 'contact' ||
         !in_array($verify['hostname'] ?? '', ['heroprint.de','www.heroprint.de'], true)) reply(400, 'Sicherheitsprüfung fehlgeschlagen. Bitte versuche es erneut.');
+    $stage = 'send-limit';
     limitRequests($rateDir, 'sent-' . hash_hmac('sha256', $ip, $config['rate_limit_key']), 5, 900);
     limitRequests($rateDir, 'global-sent', 50, 900);
+    $stage = 'mailer-library';
     require __DIR__ . '/vendor/phpmailer/src/Exception.php';
     require __DIR__ . '/vendor/phpmailer/src/PHPMailer.php';
     require __DIR__ . '/vendor/phpmailer/src/SMTP.php';
+    $stage = 'smtp';
     $mail = new PHPMailer(true);
     $mail->isSMTP(); $mail->Host = 'smtp.strato.de'; $mail->Port = 465;
     $mail->SMTPSecure = PHPMailer::ENCRYPTION_SMTPS; $mail->SMTPAuth = true;
@@ -99,6 +102,7 @@ try {
     reply(200, 'Anfrage versendet.');
 } catch (Throwable $e) {
     // Do not log request content, credentials, or SMTP debug output.
-    error_log('HEROPRINT contact: ' . get_class($e));
-    reply(503, 'Versand derzeit nicht möglich. Bitte versuche es später erneut oder schreibe an info@heroprint.de.');
+    error_log('HEROPRINT contact: ' . ($stage ?? 'unknown') . ' / ' . get_class($e));
+    $reference = ['config'=>'C01','rate-limit'=>'C02','turnstile'=>'C03','send-limit'=>'C04','mailer-library'=>'C05','smtp'=>'C06'][$stage ?? ''] ?? 'C00';
+    reply(503, 'Versand derzeit nicht möglich (' . $reference . '). Bitte versuche es später erneut oder schreibe an info@heroprint.de.');
 }
