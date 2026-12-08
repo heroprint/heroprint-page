@@ -36,3 +36,7 @@ CREATE TABLE IF NOT EXISTS hp_quote_decisions (
  FOREIGN KEY(quote_id) REFERENCES hp_quotes(id) ON DELETE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 INSERT IGNORE INTO hp_settings VALUES ('portal_enabled','0');
+
+ALTER TABLE hp_customer_tokens ADD COLUMN IF NOT EXISTS contract_snapshot JSON NULL;
+CREATE TABLE IF NOT EXISTS hp_portal_terms (quote_id BIGINT UNSIGNED PRIMARY KEY, delivery TEXT NOT NULL, payment TEXT NOT NULL, withdrawal TEXT NOT NULL, FOREIGN KEY(quote_id) REFERENCES hp_quotes(id) ON DELETE RESTRICT) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+INSERT IGNORE INTO hp_settings VALUES ('portal_privacy_url',''),('portal_legal_url','');
