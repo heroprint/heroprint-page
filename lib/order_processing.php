@@ -83,3 +83,9 @@ function hp_order_access_load(PDO $db,string $token):array{
  if(!preg_match('/^[a-f0-9]{64}$/D',$token))throw new InvalidArgumentException('Ungültiger Link.');
  $q=$db->prepare('SELECT o.id,o.order_number,o.status,o.total_cents,o.is_test FROM hp_order_access a JOIN hp_orders o ON o.id=a.order_id WHERE a.token_hash=? AND a.expires_at>=UTC_TIMESTAMP()');$q->execute([hash('sha256',$token)]);$o=$q->fetch();if(!$o)throw new InvalidArgumentException('Link abgelaufen.');return $o;
 }
+
+/** A confirmation page may reuse its original link, never rotate or regenerate it. */
+function hp_order_confirmation_link(PDO $db,mixed $url,string $number):?string{
+ if(!is_string($url)||!preg_match('~^https://www\\.heroprint\\.de/angebot/index\\.php\\?view=order&token=([a-f0-9]{64})$~D',$url,$m))return null;
+ try{$o=hp_order_access_load($db,$m[1]);return $o['order_number']===$number?$url:null;}catch(InvalidArgumentException $e){return null;}
+}

@@ -71,3 +71,5 @@ verify(str_contains($url,'/angebot/index.php?view=order&token='),'Order URL uses
 verify(is_file(__DIR__.'/../lib/order_status_page.php'),'Order status handler present');
 
 $handler=file_get_contents(__DIR__.'/../lib/order_status_page.php');verify(!preg_match('/function\\s+(h|money)\\s*\\(/',$handler),'Order status helpers do not collide with quote portal');
+
+$confirmationUrl=hp_order_access_issue($db,$oid);$orderNumber=$o['order_number'];verify(hp_order_confirmation_link($db,$confirmationUrl,$orderNumber)===$confirmationUrl,'Confirmation reuses email status link');verify(hp_order_confirmation_link($db,$confirmationUrl,'AUF-WRONG')===null,'Confirmation rejects mismatched order');verify(hp_order_confirmation_link($db,'https://example.invalid/',$orderNumber)===null,'Confirmation rejects external URL');hp_order_access_issue($db,$oid);verify(hp_order_confirmation_link($db,$confirmationUrl,$orderNumber)===null,'Confirmation does not revive rotated link');
