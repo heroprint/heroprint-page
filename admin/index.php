@@ -56,7 +56,10 @@ try {
                     $db->commit();
                 }catch(Throwable $e){if($db->inTransaction())$db->rollBack();throw $e;}
             } elseif(in_array($action,['archive','restore','delete'],true)){
-                if($action==='delete') $db->prepare('DELETE FROM requests WHERE request_id=? AND archived=1')->execute([$id]);
+                if($action==='delete') {
+                    try { $db->prepare('DELETE FROM requests WHERE request_id=? AND archived=1')->execute([$id]); }
+                    catch(PDOException $e){if($e->getCode()==='23000'){http_response_code(409);exit('Diese Anfrage hat verknüpfte Angebote oder Nachrichten und bleibt deshalb archiviert.');}throw $e;}
+                }
                 else $db->prepare('UPDATE requests SET archived=? WHERE request_id=?')->execute([$action==='archive'?1:0,$id]);
             }
             go();

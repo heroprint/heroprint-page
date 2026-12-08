@@ -60,8 +60,8 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
   if($old['valid_until']<(new DateTimeImmutable('today',new DateTimeZone('Europe/Berlin')))->format('Y-m-d'))throw new InvalidArgumentException('Angebot abgelaufen. Neue Version erstellen.');
   if($old['status']==='draft'){
    if(empty($settings['issuer_name'])||empty($settings['issuer_address'])||empty($settings['tax_note']))throw new InvalidArgumentException('Bitte Absender und Steuerhinweis in Einstellungen hinterlegen.');
-   $q=$db->prepare('SELECT * FROM hp_quote_items WHERE quote_id=? ORDER BY id');$q->execute([$qid]);$lines=$q->fetchAll();if(!$lines)throw new InvalidArgumentException('Angebot ohne Positionen.');
-   $pdf=hp_pdf($old,$lines,['name'=>$settings['issuer_name'],'address'=>$settings['issuer_address'],'tax_note'=>$settings['tax_note']]);
+   $q=$db->prepare('SELECT * FROM hp_quote_items WHERE quote_id=? ORDER BY id');$q->execute([$qid]);$lines=$q->fetchAll();if(count($lines)>100)throw new InvalidArgumentException('Maximal 100 Positionen pro Angebot.');if(!$lines)throw new InvalidArgumentException('Angebot ohne Positionen.');
+   $old['finalizing']=true;$pdf=hp_pdf($old,$lines,['name'=>$settings['issuer_name'],'address'=>$settings['issuer_address'],'tax_note'=>$settings['tax_note']]);
    $db->prepare("UPDATE hp_quotes SET status='sent',pdf_snapshot=?,delivery_status='pending' WHERE id=?")->execute([$pdf,$qid]);
   }elseif($old['status']==='sent'&&$old['delivery_status']==='failed'&&$old['pdf_snapshot']){
    $pdf=$old['pdf_snapshot'];$db->prepare("UPDATE hp_quotes SET delivery_status='pending' WHERE id=?")->execute([$qid]);
@@ -89,6 +89,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
   $db->beginTransaction();$q=$db->prepare("SELECT * FROM hp_quotes WHERE id=? AND status='draft' FOR UPDATE");$q->execute([$qid]);$quote=$q->fetch();if(!$quote)throw new InvalidArgumentException('Nur Entwürfe sind bearbeitbar.');
   if($action==='remove')$db->prepare('DELETE FROM hp_quote_items WHERE id=? AND quote_id=?')->execute([(int)p('item'),$qid]);
   else{
+   $q=$db->prepare('SELECT COUNT(*) FROM hp_quote_items WHERE quote_id=?');$q->execute([$qid]);if((int)$q->fetchColumn()>=100)throw new InvalidArgumentException('Maximal 100 Positionen pro Angebot.');
    $label=p('label');$qty=filter_var(p('quantity'),FILTER_VALIDATE_INT,['options'=>['min_range'=>1,'max_range'=>10000]]);if(!$qty||$label===''||strlen($label)>255)throw new InvalidArgumentException('Position ungültig.');
    $grams=0;$minutes=0;$mat=0;$print=0;$kind=p('kind');
    if(!in_array($kind,['print','cad','fixed','discount'],true))throw new InvalidArgumentException('Positionstyp ungültig.');
@@ -129,7 +130,7 @@ if($view==='messages'){
 $customers=[];$customer=null;$customerRequests=[];$customerQuotes=[];$customerMessages=[];
 if($view==='customers'){
  $search=substr(g('search'),0,200);$email=g('customer');
- $q=$db->prepare("SELECT r.email,COALESCE(c.display_name,MAX(r.name)) display_name,COUNT(*) request_count,MAX(r.created_at) last_request FROM requests r LEFT JOIN hp_customers c ON c.email=r.email WHERE r.email LIKE ? OR r.name LIKE ? OR c.display_name LIKE ? GROUP BY r.email,c.display_name ORDER BY last_request DESC LIMIT 200");$q->execute(array_fill(0,3,'%'.$search.'%'));$customers=$q->fetchAll();
+ $q=$db->prepare("SELECT r.email,COALESCE(c.display_name,MAX(r.name)) display_name,COUNT(*) request_count,MAX(r.created_at) last_request FROM requests r LEFT JOIN hp_customers c ON c.email=r.email GROUP BY r.email,c.display_name HAVING r.email LIKE ? OR MAX(r.name LIKE ?) = 1 OR c.display_name LIKE ? ORDER BY last_request DESC LIMIT 200");$q->execute(array_fill(0,3,'%'.$search.'%'));$customers=$q->fetchAll();
  if($email!==''){
   $q=$db->prepare('SELECT * FROM requests WHERE email=? ORDER BY created_at DESC LIMIT 200');$q->execute([$email]);$customerRequests=$q->fetchAll();
   if($customerRequests){$q=$db->prepare('SELECT * FROM hp_customers WHERE email=?');$q->execute([$email]);$customer=$q->fetch()?:['email'=>$email,'display_name'=>$customerRequests[0]['name'],'company'=>'','phone'=>'','notes'=>''];

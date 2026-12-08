@@ -1,0 +1,20 @@
+name: PHP checks
+on:
+  push:
+    branches: ['feature/quote-management']
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  lint-and-pdf:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: PHP runtime
+        run: php -v
+      - name: PHP lint
+        run: find admin lib -name '*.php' -print0 | xargs -0 -n1 php -l
+      - name: PDF smoke tests
+        run: php tests/quote_pdf_test.php
+      - name: JavaScript syntax
+        run: node --check admin/quote-editor.js

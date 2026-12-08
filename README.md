@@ -42,3 +42,6 @@ Back up DB; import install/001_quote_management.sql before deploying admin files
 
 ### 1.1 customer and calculation extension
 Import install/003_customers_calculation.sql after 001 and 002. Customer records are grouped by the email address from existing requests; editable profile fields are separate from the original requests. Identical email addresses share a profile. No customer authentication is implied. Discounts are fixed amounts; the total cannot become negative. All calculations are validated on the server. Preview is advisory. Upload admin/quote-editor.js with other admin files. Customer profile deletion and full data retention workflow remain outstanding.
+
+### Automated checks
+Run `find admin lib -name '*.php' -exec php -l {} \\;`, `php tests/quote_pdf_test.php`, and `node --check admin/quote-editor.js`. GitHub Actions performs the same basic checks when enabled. These are syntax and PDF smoke checks, not MariaDB/SMTP integration tests. Do not deploy tests/ or .github/ to STRATO.
