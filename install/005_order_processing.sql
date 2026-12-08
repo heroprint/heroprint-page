@@ -37,3 +37,7 @@ CREATE TABLE IF NOT EXISTS hp_invoices (
  FOREIGN KEY(order_id) REFERENCES hp_orders(id) ON DELETE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 INSERT IGNORE INTO hp_settings VALUES ('invoice_tax_id',''),('bank_holder',''),('bank_iban',''),('bank_bic',''),('paypal_email','');
+
+ALTER TABLE hp_payments ADD COLUMN IF NOT EXISTS booking_key CHAR(64) NULL UNIQUE;
+ALTER TABLE hp_payments ADD COLUMN IF NOT EXISTS notification_status VARCHAR(16) NOT NULL DEFAULT 'pending';
+INSERT IGNORE INTO hp_settings VALUES ('invoice_live_enabled','0');
