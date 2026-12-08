@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-// No public endpoint in this foundation commit. All writes require a transaction.
+// Token hashes, immutable contract snapshots and transaction-protected decisions.
 function hp_portal_token(): string { return bin2hex(random_bytes(32)); }
 function hp_portal_hash(string $token): string {
  if(!preg_match('/^[a-f0-9]{64}$/D',$token)) throw new InvalidArgumentException('Ungültiger Angebotslink.');
@@ -64,7 +64,7 @@ function hp_portal_decide(PDO $db,string $token,string $decision,array $shipping
   $q=$db->prepare('SELECT archived FROM requests WHERE request_id=? FOR UPDATE');$q->execute([$initial['request_id']]);$archived=$q->fetchColumn();
   $row=hp_portal_load($db,$token,true);
   if($row['decision']!==null){$db->commit();return ['decision'=>$row['decision'],'order_number'=>$row['order_number'],'created'=>false];}
-  if((int)$archived!==0||$row['status']!=='sent'||$row['delivery_status']!=='sent'||(hp_portal_settings($db)['portal_enabled']??'0')!=='1')throw new InvalidArgumentException('Angebot nicht verfügbar.');
+  if((int)$archived!==0||$row['status']!=='sent'||$row['delivery_status']!=='sent'||!hp_portal_enabled_locked($db))throw new InvalidArgumentException('Angebot nicht verfügbar.');
   $q=$db->prepare('SELECT 1 FROM hp_orders WHERE request_id=?');$q->execute([$row['request_id']]);if($q->fetchColumn())throw new InvalidArgumentException('Anfrage bereits beauftragt.');
   $number=null;$orderId=null;
   if($decision==='accepted'){
@@ -85,3 +85,5 @@ function hp_portal_decide(PDO $db,string $token,string $decision,array $shipping
   $db->commit();return ['decision'=>$decision,'order_number'=>$number,'order_id'=>$orderId,'created'=>true];
  }catch(Throwable $e){if($db->inTransaction())$db->rollBack();throw $e;}
 }
+
+function hp_portal_enabled_locked(PDO $db):bool{$q=$db->query("SELECT setting_value FROM hp_settings WHERE setting_key='portal_enabled' LOCK IN SHARE MODE");return $q->fetchColumn()==='1';}

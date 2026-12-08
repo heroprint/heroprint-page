@@ -59,6 +59,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
    $db->prepare('UPDATE hp_quotes SET quote_number=? WHERE id=?')->execute([sprintf('ANG-%s-%04d',(new DateTimeImmutable('now',new DateTimeZone('Europe/Berlin')))->format('Y'),$new),$new]);
    $db->prepare('INSERT INTO hp_quote_items(quote_id,label,quantity,grams,print_minutes,material_cents_kg,print_cents_hour,unit_cents,total_cents) SELECT ?,label,quantity,grams,print_minutes,material_cents_kg,print_cents_hour,unit_cents,total_cents FROM hp_quote_items WHERE quote_id=?')->execute([$new,$qid]);$db->commit();redirect('quotes.php?quote='.$new);
   }
+  $q=$db->prepare('SELECT 1 FROM hp_quote_decisions WHERE quote_id=?');$q->execute([$qid]);if($q->fetchColumn())throw new InvalidArgumentException('Angebot bereits entschieden.');
   if(!filter_var($old['recipient_email'],FILTER_VALIDATE_EMAIL))throw new InvalidArgumentException('Empfänger ungültig.');
   if($old['valid_until']<(new DateTimeImmutable('today',new DateTimeZone('Europe/Berlin')))->format('Y-m-d'))throw new InvalidArgumentException('Angebot abgelaufen. Neue Version erstellen.');
   if($old['status']==='draft'){
@@ -69,7 +70,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
   }elseif($old['status']==='sent'&&$old['delivery_status']==='failed'&&$old['pdf_snapshot']){
    $pdf=$old['pdf_snapshot'];$db->prepare("UPDATE hp_quotes SET delivery_status='pending' WHERE id=?")->execute([$qid]);
   }else throw new InvalidArgumentException('Angebot bereits freigegeben oder Versandstatus unklar.');
-  $portalLink='';if(($settings['portal_enabled']??'0')==='1'){$portalLink=hp_portal_url(hp_portal_issue_locked($db,$old,$settings));}
+  $portalLink='';if(hp_portal_enabled_locked($db)){$portalLink=hp_portal_url(hp_portal_issue_locked($db,$old,$settings));}
   $db->prepare('INSERT INTO hp_quote_mail_attempts(quote_id) VALUES (?)')->execute([$qid]);$attempt=(int)$db->lastInsertId();$db->commit();
   $status='failed';
   $subject='['.$old['request_id'].'] Angebot '.$old['quote_number'].' / V'.$old['version'];
