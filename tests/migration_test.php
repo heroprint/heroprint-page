@@ -40,3 +40,36 @@ $r2=hp_portal_decide($db,$token,'accepted',$a,$b);verify(!$r2['created']&&$r2['o
 $q=$db->prepare('SELECT * FROM hp_orders WHERE quote_id=?');$q->execute([$qid]);$o=$q->fetch();verify(json_decode($o['billing_address'],true)['city']==='Dortmund','Separate billing address stored');verify((int)$o['total_cents']===3660,'Accepted total immutable');verify((int)$o['is_test']===1,'Test order isolated from live metrics');
 $q=$db->prepare('SELECT status FROM requests WHERE request_id=?');$q->execute([$id]);verify($q->fetchColumn()==='Angebot angenommen','Request updated');
 $db->prepare("UPDATE hp_customer_tokens SET expires_at='2000-01-01 00:00:00' WHERE quote_id=?")->execute([$qid]);try{hp_portal_load($db,$token);throw new RuntimeException('Expired token accepted');}catch(InvalidArgumentException $e){verify(true,'Expired link rejected');}
+
+require __DIR__.'/../lib/order_processing.php';require __DIR__.'/../lib/order_mail.php';
+foreach(explode(';',file_get_contents(__DIR__.'/../install/005_order_processing.sql')) as $statement){if(trim($statement)!=='')$db->exec($statement);}
+$oid=(int)$o['id'];$today=(new DateTimeImmutable('today',new DateTimeZone('Europe/Berlin')))->format('Y-m-d');$key=bin2hex(random_bytes(32));
+verify(hp_payment_book($db,$oid,1000,'paypal','test',$today,$key)['remaining']===2660,'Partial payment');
+verify(hp_payment_book($db,$oid,1000,'paypal','test',$today,$key)['paid']===1000,'Duplicate payment ignored');
+verify(hp_payment_book($db,$oid,2660,'bank','test',$today)['status']==='paid','Fully paid');
+verify(hp_payment_book($db,$oid,-100,'bank','test refund',$today)['remaining']===100,'Refund');
+try{hp_payment_book($db,$oid,-99999,'bank','invalid',$today);throw new RuntimeException('Invalid refund accepted');}catch(InvalidArgumentException $e){verify(true,'Excess refund rejected');}
+$invoice=hp_invoice_create($db,$oid,$today,hp_portal_settings($db));verify(str_starts_with($invoice['invoice_number'],'TEST-RE-'),'Separate test invoice number');
+verify(hp_invoice_create($db,$oid,$today,hp_portal_settings($db))['invoice_number']===$invoice['invoice_number'],'Invoice idempotency');
+$q=$db->prepare('SELECT pdf_snapshot FROM hp_invoices WHERE order_id=?');$q->execute([$oid]);verify(str_contains($q->fetchColumn(),'TESTRECHNUNG'),'Invoice PDF title');
+hp_shipment_book($db,$oid,'DHL','123456789');hp_shipment_book($db,$oid,'DHL','123456789');
+$q=$db->prepare('SELECT status FROM hp_orders WHERE id=?');$q->execute([$oid]);verify($q->fetchColumn()==='shipped','Shipment updates order');
+$url=hp_order_access_issue($db,$oid);parse_str(parse_url($url,PHP_URL_QUERY),$args);verify((int)hp_order_access_load($db,$args['token'])['id']===$oid,'Order link');
+hp_order_access_issue($db,$oid);try{hp_order_access_load($db,$args['token']);throw new RuntimeException('Old order token accepted');}catch(InvalidArgumentException $e){verify(true,'Order token rotated');}
+
+require __DIR__.'/../lib/inbound_mail.php';foreach(explode(';',file_get_contents(__DIR__.'/../install/006_inbound_mail.sql')) as $statement){if(trim($statement)!=='')$db->exec($statement);}
+verify(hp_inbound_match($db,'Re: ['.$id.']','test@example.invalid')===$id,'Inbound routing');verify(hp_inbound_match($db,$id,'other@example.invalid')===null,'Unknown sender not assigned');
+
+require __DIR__.'/../lib/billing_extra.php';foreach(explode(';',file_get_contents(__DIR__.'/../install/007_billing_extra.sql')) as $statement){if(trim($statement)!=='')$db->exec($statement);}
+$cn=hp_cancel_invoice($db,$oid,'Teststorno');verify($cn!==$invoice['invoice_number'],'Cancellation has own number');verify(hp_cancel_invoice($db,$oid,'Teststorno')===$cn,'Cancellation idempotent');$q=$db->prepare('SELECT pdf_snapshot FROM hp_invoice_cancellations WHERE cancellation_number=?');$q->execute([$cn]);verify(str_contains($q->fetchColumn(),'TESTSTORNO'),'Cancellation PDF');
+
+$actions=hp_quote_mail_actions(hp_portal_url(str_repeat('a',64)));$html=hp_mail_action_html($actions);
+verify(str_contains($html,'Angebot annehmen')&&str_contains($html,'Angebot ablehnen'),'Both offer actions present');
+verify(str_contains($html,'&amp;intent=decline'),'Decline URL escaped');
+verify(str_contains(hp_mail_action_text($actions),'intent=decline'),'Plain text decline link');
+verify(str_contains($url,'/angebot/index.php?view=order&token='),'Order URL uses existing portal entry');
+verify(is_file(__DIR__.'/../lib/order_status_page.php'),'Order status handler present');
+
+$handler=file_get_contents(__DIR__.'/../lib/order_status_page.php');verify(!preg_match('/function\\s+(h|money)\\s*\\(/',$handler),'Order status helpers do not collide with quote portal');
+
+$confirmationUrl=hp_order_access_issue($db,$oid);$orderNumber=$o['order_number'];verify(hp_order_confirmation_link($db,$confirmationUrl,$orderNumber)===$confirmationUrl,'Confirmation reuses email status link');verify(hp_order_confirmation_link($db,$confirmationUrl,'AUF-WRONG')===null,'Confirmation rejects mismatched order');verify(hp_order_confirmation_link($db,'https://example.invalid/',$orderNumber)===null,'Confirmation rejects external URL');hp_order_access_issue($db,$oid);verify(hp_order_confirmation_link($db,$confirmationUrl,$orderNumber)===null,'Confirmation does not revive rotated link');

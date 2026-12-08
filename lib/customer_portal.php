@@ -49,7 +49,7 @@ function hp_portal_issue_locked(PDO $db,array $quote,array $settings): string {
  $db->prepare('INSERT INTO hp_customer_tokens(quote_id,token_hash,expires_at,contract_snapshot) VALUES (?,?,?,?) ON DUPLICATE KEY UPDATE token_hash=VALUES(token_hash),expires_at=VALUES(expires_at),contract_snapshot=VALUES(contract_snapshot),revoked_at=NULL')->execute([$quote['id'],hp_portal_hash($token),$expiry,json_encode($contract,JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE)]);
  return $token;
 }
-function hp_portal_url(string $token):string{return 'https://www.heroprint.de/angebot/?token='.rawurlencode($token);}
+function hp_portal_url(string $token):string{return 'https://www.heroprint.de/angebot/index.php?token='.rawurlencode($token);}
 function hp_portal_load(PDO $db,string $token,bool $lock=false):array{
  $q=$db->prepare("SELECT q.id,q.request_id,q.quote_number,q.version,q.recipient_email,q.recipient_name,q.valid_until,q.total_cents,q.status,q.delivery_status,t.contract_snapshot,t.expires_at,t.revoked_at,r.archived,d.decision,o.order_number FROM hp_customer_tokens t JOIN hp_quotes q ON q.id=t.quote_id JOIN requests r ON r.request_id=q.request_id LEFT JOIN hp_quote_decisions d ON d.quote_id=q.id LEFT JOIN hp_orders o ON o.quote_id=q.id WHERE t.token_hash=?".($lock?' FOR UPDATE':''));
  $q->execute([hp_portal_hash($token)]);$row=$q->fetch();
