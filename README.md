@@ -81,3 +81,5 @@ The initial acceptance confirmation page displays the same status link issued fo
 
 ## Management 1.4 reporting
 Read-only dashboard at /admin/dashboard.php. No database migration after 007. Update admin/ and lib/ (retain .htaccess). Payments and refunds by booking date, invoices/cancellations by issue date, orders by acceptance date and current non-cancelled state. Live and test separated. Current portfolio is independent of date filters. Quotes without a classified portal snapshot are excluded. This is not accounting or tax reporting. CSV exports use semicolons and UTF-8 BOM; customer export is top 20, receivables export contains all current open amounts.
+
+Reporting comparison uses previous-year dates (Feb 29 maps to Feb 28). Open online offers reflect the current portal mode and test address. Payments on cancelled orders are displayed separately as a review indicator; they are not automatically refunded. The report does not reconstruct historical receivable balances or infer profit or taxable income.
