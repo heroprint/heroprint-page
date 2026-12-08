@@ -57,3 +57,6 @@ Back up database and admin/lib files. Import install/004_customer_portal.sql (on
 Portal test mode is the default even when enabled: configure your own email as the only allowed recipient. Other customers continue to receive ordinary PDF offers. Test orders are stored in the same database and should be marked cancelled after testing. Do not enable live mode until contractual and privacy information is reviewed. Test mode displays a non-binding test button. Migration 004 creates five new tables (16 total on a clean 1.1 installation).
 
 Test mode can be configured without legal URLs; they are mandatory in live mode. Test orders are visibly tagged and excluded from actual order statistics. Changing modes invalidates links from the other mode; use a new offer revision to send a new live or test link. Link regeneration preserves the previously frozen contract data. A newly issued portal link supersedes the older portal links for that request, not any legal obligations already created outside the system.
+
+## Management 1.3 development
+Foundation only: migration 005 adds payment ledger, shipment records and separate live/test invoice sequences with immutable invoice snapshots. Manual payment recording; no bank or PayPal API. UI, invoice generation, notifications and IMAP are not yet integrated. Do not deploy this intermediate commit.
