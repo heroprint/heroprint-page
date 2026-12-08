@@ -91,3 +91,10 @@ verify(hp_report_csv_cell('=SUM(1,2)')==="'=SUM(1,2)",'CSV formula protection');
 verify(hp_report_decimal(-100)==='-1,00','Negative numeric CSV value');
 try{hp_report_range('2026-02-30','2026-03-01');throw new RuntimeException('Invalid report date accepted');}catch(InvalidArgumentException $e){verify(true,'Invalid report date rejected');}
 $db->exec('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY');$db->beginTransaction();hp_report($db,$range,true);$db->commit();verify(!$db->inTransaction(),'Read-only report transaction');
+
+require __DIR__.'/../lib/test_cleanup.php';
+$plan=hp_cleanup_plan($db);$counts=hp_cleanup_counts($db,$plan);verify($counts['orders']===1&&$counts['hp_invoices']===1,'Test cleanup preview');
+try{hp_cleanup_execute($db,hp_cleanup_fingerprint($plan,$counts));throw new RuntimeException('Active portal cleanup allowed');}catch(InvalidArgumentException $e){verify(true,'Active portal blocks cleanup');}
+$db->exec("UPDATE hp_settings SET setting_value='0' WHERE setting_key='portal_enabled'");
+try{hp_cleanup_execute($db,str_repeat('0',64));throw new RuntimeException('Stale preview accepted');}catch(InvalidArgumentException $e){verify(true,'Stale cleanup preview rejected');}
+hp_cleanup_execute($db,hp_cleanup_fingerprint($plan,$counts));verify((int)$db->query('SELECT COUNT(*) FROM hp_orders WHERE is_test=1')->fetchColumn()===0,'Test orders removed');verify((int)$db->query('SELECT COUNT(*) FROM hp_invoice_cancellations')->fetchColumn()===0,'Test cancellations removed');$q=$db->prepare('SELECT archived FROM requests WHERE request_id=?');$q->execute([$id]);verify($q->fetchColumn()!==false,'Original request retained');verify((int)$db->query('SELECT COUNT(*) FROM hp_invoice_sequences')->fetchColumn()>0,'Invoice sequence retained');

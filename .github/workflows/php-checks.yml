@@ -1,7 +1,7 @@
 name: PHP checks
 on:
   push:
-    branches: ['feature/quote-management', 'feature/customer-portal', 'feature/order-processing', 'feature/reporting-dashboard']
+    branches: ['feature/quote-management', 'feature/customer-portal', 'feature/order-processing', 'feature/reporting-dashboard', 'feature/test-cleanup']
   pull_request:
 permissions:
   contents: read
