@@ -73,3 +73,21 @@ verify(is_file(__DIR__.'/../lib/order_status_page.php'),'Order status handler pr
 $handler=file_get_contents(__DIR__.'/../lib/order_status_page.php');verify(!preg_match('/function\\s+(h|money)\\s*\\(/',$handler),'Order status helpers do not collide with quote portal');
 
 $confirmationUrl=hp_order_access_issue($db,$oid);$orderNumber=$o['order_number'];verify(hp_order_confirmation_link($db,$confirmationUrl,$orderNumber)===$confirmationUrl,'Confirmation reuses email status link');verify(hp_order_confirmation_link($db,$confirmationUrl,'AUF-WRONG')===null,'Confirmation rejects mismatched order');verify(hp_order_confirmation_link($db,'https://example.invalid/',$orderNumber)===null,'Confirmation rejects external URL');hp_order_access_issue($db,$oid);verify(hp_order_confirmation_link($db,$confirmationUrl,$orderNumber)===null,'Confirmation does not revive rotated link');
+
+require __DIR__.'/../lib/reporting.php';
+$range=hp_report_range($today,$today);$testReport=hp_report($db,$range,true);$liveReport=hp_report($db,$range,false);
+verify($testReport['totals']['received']===3660,'Reporting received payments');
+verify($testReport['totals']['refunded']===100,'Reporting refunds');
+verify($testReport['totals']['net']===3560,'Reporting net cash');
+verify($testReport['totals']['invoice_net']===0,'Reporting invoice cancellation offsets');
+verify($testReport['totals']['orders']===0,'Cancelled orders excluded from order volume');
+verify($testReport['cancelled_paid']===3560,'Cancelled order payments visible');
+verify($testReport['accepted']===1,'Test acceptance counted');
+verify($liveReport['totals']['received']===0&&$liveReport['accepted']===0,'Test data excluded from live reporting');
+verify(hp_report_range('2026-03-29','2026-03-29')['start_utc']==='2026-03-28 23:00:00','Berlin DST start boundary');
+verify(hp_report_range('2026-03-29','2026-03-29')['end_utc']==='2026-03-29 22:00:00','Berlin DST end boundary');
+verify(hp_report_previous_range(hp_report_range('2024-02-29','2024-02-29'))['from']==='2023-02-28','Leap day comparison');
+verify(hp_report_csv_cell('=SUM(1,2)')==="'=SUM(1,2)",'CSV formula protection');
+verify(hp_report_decimal(-100)==='-1,00','Negative numeric CSV value');
+try{hp_report_range('2026-02-30','2026-03-01');throw new RuntimeException('Invalid report date accepted');}catch(InvalidArgumentException $e){verify(true,'Invalid report date rejected');}
+$db->exec('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY');$db->beginTransaction();hp_report($db,$range,true);$db->commit();verify(!$db->inTransaction(),'Read-only report transaction');
