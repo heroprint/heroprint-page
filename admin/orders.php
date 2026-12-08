@@ -36,7 +36,7 @@ try{
   if($action==='order_status'){
    $status=p('status');$map=['accepted'=>'Angebot angenommen','production'=>'In Produktion','shipped'=>'Versendet','completed'=>'Abgeschlossen','cancelled'=>'Storniert'];if(!isset($map[$status]))throw new InvalidArgumentException('Status ungültig.');
    $db->beginTransaction();$q=$db->prepare('SELECT request_id FROM hp_orders WHERE id=? FOR UPDATE');$q->execute([$oid]);$request=$q->fetchColumn();if(!$request)throw new InvalidArgumentException('Auftrag fehlt.');
-   $db->prepare('UPDATE hp_orders SET status=? WHERE id=?')->execute([$status,$oid]);$db->prepare('UPDATE requests SET status=? WHERE request_id=?')->execute([$map[$status],$request]);$db->prepare('INSERT INTO request_history(request_id,event) VALUES (?,?)')->execute([$request,'Auftragsstatus: '.$map[$status]]);$db->commit();redirect('orders.php?order='.$oid);
+   $q=$db->prepare('SELECT 1 FROM hp_invoice_cancellations c JOIN hp_invoices i ON i.id=c.invoice_id WHERE i.order_id=?');$q->execute([$oid]);if($q->fetchColumn()&&$status!=='cancelled')throw new InvalidArgumentException('Stornierter Rechnungsauftrag kann nicht reaktiviert werden.');$db->prepare('UPDATE hp_orders SET status=? WHERE id=?')->execute([$status,$oid]);$db->prepare('UPDATE requests SET status=? WHERE request_id=?')->execute([$map[$status],$request]);$db->prepare('INSERT INTO request_history(request_id,event) VALUES (?,?)')->execute([$request,'Auftragsstatus: '.$map[$status]]);$db->commit();redirect('orders.php?order='.$oid);
   }
   throw new InvalidArgumentException('Unbekannte Aktion.');
  }

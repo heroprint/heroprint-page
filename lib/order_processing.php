@@ -62,7 +62,7 @@ function hp_shipment_book(PDO $db,int $id,string $carrier,string $code):void{
 }
 function hp_processing_mail(PDO $db,array $config,int $id,string $kind):void{
  $spec=match($kind){'invoice'=>['hp_invoices','mail_status','order_id'],'shipment'=>['hp_shipments','notification_status','order_id'],'payment'=>['hp_payments','notification_status','id'],default=>throw new InvalidArgumentException('Mailtyp ungültig.')};
- [$table,$col,$key]=$spec;$q=$db->prepare("UPDATE $table SET $col='sending' WHERE $key=? AND $col IN ('pending','failed')");$q->execute([$id]);if(!$q->rowCount())return;
+ [$table,$col,$key]=$spec;if($kind==='invoice'){$db->beginTransaction();try{$q=$db->prepare('SELECT id FROM hp_orders WHERE id=? FOR UPDATE');$q->execute([$id]);$q=$db->prepare('SELECT 1 FROM hp_invoice_cancellations c JOIN hp_invoices i ON i.id=c.invoice_id WHERE i.order_id=?');$q->execute([$id]);if($q->fetchColumn())throw new InvalidArgumentException('Rechnung storniert.');$q=$db->prepare("UPDATE hp_invoices SET mail_status='sending' WHERE order_id=? AND mail_status IN ('pending','failed')");$q->execute([$id]);$claimed=$q->rowCount();$db->commit();if(!$claimed)return;}catch(Throwable $e){if($db->inTransaction())$db->rollBack();throw $e;}}else{$q=$db->prepare("UPDATE $table SET $col='sending' WHERE $key=? AND $col IN ('pending','failed')");$q->execute([$id]);if(!$q->rowCount())return;}
  $q=$db->prepare("SELECT x.*,o.customer_email,o.order_number,o.is_test FROM $table x JOIN hp_orders o ON o.id=x.order_id WHERE x.$key=?");$q->execute([$id]);$r=$q->fetch();$status='failed';
  try{
  $prefix=$r['is_test']?'[TEST] ':'';

@@ -59,3 +59,6 @@ hp_order_access_issue($db,$oid);try{hp_order_access_load($db,$args['token']);thr
 
 require __DIR__.'/../lib/inbound_mail.php';foreach(explode(';',file_get_contents(__DIR__.'/../install/006_inbound_mail.sql')) as $statement){if(trim($statement)!=='')$db->exec($statement);}
 verify(hp_inbound_match($db,'Re: ['.$id.']','test@example.invalid')===$id,'Inbound routing');verify(hp_inbound_match($db,$id,'other@example.invalid')===null,'Unknown sender not assigned');
+
+require __DIR__.'/../lib/billing_extra.php';foreach(explode(';',file_get_contents(__DIR__.'/../install/007_billing_extra.sql')) as $statement){if(trim($statement)!=='')$db->exec($statement);}
+$cn=hp_cancel_invoice($db,$oid,'Teststorno');verify($cn!==$invoice['invoice_number'],'Cancellation has own number');verify(hp_cancel_invoice($db,$oid,'Teststorno')===$cn,'Cancellation idempotent');$q=$db->prepare('SELECT pdf_snapshot FROM hp_invoice_cancellations WHERE cancellation_number=?');$q->execute([$cn]);verify(str_contains($q->fetchColumn(),'TESTSTORNO'),'Cancellation PDF');

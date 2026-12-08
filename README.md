@@ -66,3 +66,6 @@ Manual tests: payment/partial payment/refund, duplicate form submission, test PD
 Desktop navigation uses a vertical sidebar where space permits. The processing dashboard shows unpaid live orders and outstanding amounts. IMAP, invoice corrections, advance invoices and structured electronic invoices are deliberately not included in this test build; use existing mailbox and accounting process for those functions.
 
 Optional inbound mail: import 006 after 005. Manual read-only IMAP sync requires native PHP IMAP extension (not bundled in PHP 8.4). If absent, use existing webmail. No automatic polling, HTML or attachment import. Matching by request ID and sender address is a routing hint, not authentication. Never treat a received email as an automatic order or payment decision.
+
+### 1.3 billing additions
+Import 007 after 005 and 006. Vorkasse is a payment request, not an advance tax invoice. Full cancellation creates a separately numbered immutable negative document and cancels the order. No automatic money movement, partial credit or replacement invoice. Use external accounting for those cases. Actual invoices remain disabled by default. Test all functions only with test orders. Upload admin/, lib/, auftrag/; leave private config unchanged. IMAP is optional and requires PHP extension. Do not deploy install/ or tests/.
