@@ -39,3 +39,6 @@ Back up DB; import install/001_quote_management.sql before deploying admin files
 5. Create a test quote for your own email address; verify calculations, PDF preview (including umlauts, lengthy labels and multiple pages), SMTP attachment, immutable PDF download, failed delivery status, retry and version copy. Do not use real customers until verified.
 6. Existing requests with linked quotes or messages cannot be physically deleted due to foreign-key protection. Archive them instead; a complete privacy deletion workflow remains to be implemented.
 7. Pending mail status after interruption requires manual mailbox verification before any recovery; automatic queue/recovery and incoming IMAP are not implemented. Customer master data and customer portal are still outstanding.
+
+### 1.1 customer and calculation extension
+Import install/003_customers_calculation.sql after 001 and 002. Customer records are grouped by the email address from existing requests; editable profile fields are separate from the original requests. Identical email addresses share a profile. No customer authentication is implied. Discounts are fixed amounts; the total cannot become negative. All calculations are validated on the server. Preview is advisory. Upload admin/quote-editor.js with other admin files. Customer profile deletion and full data retention workflow remain outstanding.
