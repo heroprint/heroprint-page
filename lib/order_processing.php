@@ -77,7 +77,7 @@ function hp_processing_mail(PDO $db,array $config,int $id,string $kind):void{
 function hp_order_access_issue(PDO $db,int $id):string{
  $token=bin2hex(random_bytes(32));
  $db->prepare('INSERT INTO hp_order_access(order_id,token_hash,expires_at) VALUES (?,?,DATE_ADD(UTC_TIMESTAMP(),INTERVAL 90 DAY)) ON DUPLICATE KEY UPDATE token_hash=VALUES(token_hash),expires_at=VALUES(expires_at)')->execute([$id,hash('sha256',$token)]);
- return 'https://www.heroprint.de/auftrag/?token='.$token;
+ return 'https://www.heroprint.de/angebot/index.php?view=order&token='.$token;
 }
 function hp_order_access_load(PDO $db,string $token):array{
  if(!preg_match('/^[a-f0-9]{64}$/D',$token))throw new InvalidArgumentException('Ungültiger Link.');

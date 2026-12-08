@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+if(($_GET['view']??'')==='order'){require dirname(__DIR__).'/lib/order_status_page.php';exit;}
 ini_set('display_errors','0');
 header('Cache-Control: no-store, private');header('X-Robots-Tag: noindex, nofollow');header('Referrer-Policy: no-referrer');header('X-Content-Type-Options: nosniff');header('X-Frame-Options: DENY');header("Content-Security-Policy: default-src 'none'; style-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'");
 if(empty($_SERVER['HTTPS'])||$_SERVER['HTTPS']==='off'){http_response_code(403);exit('HTTPS erforderlich.');}
@@ -18,7 +19,7 @@ try{
  if((hp_portal_settings($db)['portal_enabled']??'0')!=='1')throw new InvalidArgumentException('Kundenportal derzeit nicht verfügbar.');
  if(isset($_GET['token'])){
   $candidate=is_string($_GET['token'])?$_GET['token']:'';
-  hp_portal_load($db,$candidate);session_regenerate_id(true);$_SESSION=['token'=>$candidate,'csrf'=>bin2hex(random_bytes(32))];header('Location: ./',true,303);exit;
+  hp_portal_load($db,$candidate);session_regenerate_id(true);$_SESSION=['token'=>$candidate,'csrf'=>bin2hex(random_bytes(32))];header('Location: /angebot/index.php'.(($_GET['intent']??'')==='decline'?'?intent=decline#decline':''),true,303);exit;
  }
  $token=$_SESSION['token']??'';$row=hp_portal_load($db,$token);$error='';
  if($_SERVER['REQUEST_METHOD']==='POST'){
@@ -31,7 +32,7 @@ try{
     session_write_close();
     foreach(['internal','customer'] as $kind){try{hp_order_notify($db,$config,$result['order_id'],$kind);}catch(Throwable $e){error_log('HEROPRINT notification persistence failed');}}
    }
-   header('Location: ./',true,303);exit;
+   header('Location: /angebot/index.php',true,303);exit;
   }catch(InvalidArgumentException $e){$error=$e->getMessage();}
  }
  if(gmdate('Y-m-d H:i:s')>$row['expires_at']||$row['archived']||$row['status']!=='sent'||$row['delivery_status']!=='sent')throw new InvalidArgumentException('Angebot derzeit nicht verfügbar.');
@@ -45,5 +46,5 @@ try{
 <?php if($error):?><p class="error" role="alert"><?=h($error)?></p><?php endif;?>
 <form method="post"><input type="hidden" name="csrf" value="<?=h($_SESSION['csrf'])?>"><section><h2>Lieferanschrift</h2><div class="grid"><?php address_fields('shipping',true);?></div></section><section><h2>Rechnungsanschrift</h2><label class="check"><input type="checkbox" name="different" value="1" <?=p('different')==='1'?'checked':''?>> Abweichende Rechnungsanschrift (falls gewählt, alle Pflichtfelder unten ausfüllen)</label><details <?=p('different')==='1'?'open':''?>><summary>Abweichende Anschrift eingeben</summary><div class="grid"><?php address_fields('billing',false);?></div></details><label>Anmerkungen (optional)<textarea name="note" maxlength="2000"><?=h(p('note'))?></textarea></label></section>
 <section><h2>Vertragsinformationen</h2><p><?=h($c['issuer_name'])?> · <?=h($c['issuer_address'])?></p><h3>Lieferung und Versandkosten</h3><p class="pre"><?=h($c['delivery'])?></p><h3>Zahlungsbedingungen</h3><p class="pre"><?=h($c['payment'])?></p><h3>Widerrufsinformationen</h3><p class="pre"><?=h($c['withdrawal'])?></p><p><?php if(!empty($c['legal_url'])):?><a href="<?=h($c['legal_url'])?>" target="_blank" rel="noopener noreferrer">Weitere Vertragsinformationen</a><?php endif;?> <?php if(!empty($c['privacy_url'])):?><a href="<?=h($c['privacy_url'])?>" target="_blank" rel="noopener noreferrer">Datenschutz</a><?php endif;?></p><h3>Deine Bestellung im Überblick</h3><ul><?php foreach($items as $i):?><li><?=h($i['quantity'])?> × <?=h($i['label'])?> – <?=money($i['total_cents'])?></li><?php endforeach;?></ul><h2>Gesamtbetrag inklusive vereinbarter Versandkosten: <?=money($row['total_cents'])?></h2><label class="check"><input type="checkbox" name="confirm" value="1" required> Ich habe die Vertrags- und Widerrufsinformationen zur Kenntnis genommen.</label><button name="action" value="accepted"><?=!empty($c['test_mode'])?'Testbestellung auslösen':'Zahlungspflichtig bestellen'?></button></section></form>
-<form method="post"><input type="hidden" name="csrf" value="<?=h($_SESSION['csrf'])?>"><details><summary>Angebot ablehnen</summary><button class="secondary" name="action" value="declined">Angebot endgültig ablehnen</button></details></form><?php endif;?>
+<form method="post"><input type="hidden" name="csrf" value="<?=h($_SESSION['csrf'])?>"><details id="decline" <?=($_GET['intent']??'')==='decline'?'open':''?>><summary>Angebot ablehnen</summary><button class="secondary" name="action" value="declined">Angebot endgültig ablehnen</button></details></form><?php endif;?>
 <footer>Rückfragen: <a href="mailto:info@heroprint.de">info@heroprint.de</a></footer></main></body></html>

@@ -24,8 +24,8 @@ try{
    if($quote['status']!=='sent'||$quote['delivery_status']!=='sent'||!$quote['pdf_snapshot'])throw new InvalidArgumentException('Nur erfolgreich versendete Angebote freigeben.');
    $settings=hp_portal_settings($db,true);if(($settings['portal_enabled']??'0')!=='1')throw new InvalidArgumentException('Portal deaktiviert.');
    $link=hp_portal_url(hp_portal_issue_locked($db,$quote,$settings));$db->commit();
-   $subject='['.$quote['request_id'].'] Persönlicher Angebotslink '.$quote['quote_number'];$body="Dein persönliches Angebot:\n".$link."\n\nViele Grüße\nHEROPRINT";$status='failed';
-   try{hp_portal_mail($config,$quote['recipient_email'],$subject,$body);$status='sent';}catch(Throwable $e){error_log('HEROPRINT portal link mail failed');}
+   $subject='['.$quote['request_id'].'] Persönlicher Angebotslink '.$quote['quote_number'];$body="Dein persönliches Angebot steht bereit. Bitte wähle, ob du es annehmen oder ablehnen möchtest. Die Entscheidung wird erst auf der Angebotsseite bestätigt.\n\nViele Grüße\nHEROPRINT";$status='failed';
+   try{hp_portal_mail($config,$quote['recipient_email'],$subject,$body,$quote['pdf_snapshot'],$quote['quote_number'].'.pdf',hp_quote_mail_actions($link));$status='sent';}catch(Throwable $e){error_log('HEROPRINT portal link mail failed');}
    $db->prepare('INSERT INTO hp_messages(request_id,recipient,subject,body,status) VALUES (?,?,?,?,?)')->execute([$quote['request_id'],$quote['recipient_email'],$subject,'Persönlicher Angebotslink (aus Sicherheitsgründen nicht gespeichert).',$status]);
    $_SESSION['order_flash']=$status==='sent'?'Angebotslink versendet.':'Versand fehlgeschlagen. Link erneut versenden.';redirect('orders.php?quote='.$qid);
   }

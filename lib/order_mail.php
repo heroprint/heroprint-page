@@ -1,9 +1,9 @@
 <?php
 declare(strict_types=1);
-function hp_portal_mail(array $config,string $to,string $subject,string $body,?string $pdf=null,string $filename='angebot.pdf'):void{
+function hp_portal_mail(array $config,string $to,string $subject,string $body,?string $pdf=null,string $filename='angebot.pdf',array $actions=[]):void{
  require_once __DIR__.'/../vendor/phpmailer/src/Exception.php';require_once __DIR__.'/../vendor/phpmailer/src/PHPMailer.php';require_once __DIR__.'/../vendor/phpmailer/src/SMTP.php';
  $m=new \PHPMailer\PHPMailer\PHPMailer(true);$m->isSMTP();$m->Host='smtp.strato.de';$m->Port=465;$m->SMTPSecure='ssl';$m->SMTPAuth=true;$m->Username='anfrage@heroprint.de';$m->Password=$config['smtp_password'];$m->Timeout=10;$m->CharSet='UTF-8';
- $m->setFrom('anfrage@heroprint.de','HEROPRINT');$m->addAddress($to);$m->addReplyTo('info@heroprint.de');$m->Subject=$subject;$m->isHTML(true);$m->AltBody=$body;$m->Body='<div style="font-family:Arial,sans-serif;max-width:640px;margin:auto"><h1 style="background:#0b1019;color:#24c9ed;padding:24px">HEROPRINT</h1><p>'.nl2br(htmlspecialchars($body,ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8')).'</p></div>';if($pdf!==null)$m->addStringAttachment($pdf,$filename,'base64','application/pdf');$m->send();
+ $m->setFrom('anfrage@heroprint.de','HEROPRINT');$m->addAddress($to);$m->addReplyTo('info@heroprint.de');$m->Subject=$subject;$m->isHTML(true);$m->AltBody=$body.hp_mail_action_text($actions);$m->Body='<div style="font-family:Arial,sans-serif;max-width:640px;margin:auto"><h1 style="background:#0b1019;color:#24c9ed;padding:24px">HEROPRINT</h1><p>'.nl2br(htmlspecialchars($body,ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8')).'</p>'.hp_mail_action_html($actions).'</div>';if($pdf!==null)$m->addStringAttachment($pdf,$filename,'base64','application/pdf');$m->send();
 }
 function hp_address_text(array $a):string{return implode("\n",array_filter([$a['company']??'',trim(($a['first_name']??'').' '.($a['last_name']??'')),trim(($a['street']??'').' '.($a['house_number']??'')),$a['extra']??'',trim(($a['postal_code']??'').' '.($a['city']??'')),'Deutschland'],static fn($x)=>$x!==''));}
 function hp_order_notify(PDO $db,array $config,int $id,string $kind,bool $retry=false):void{
@@ -25,4 +25,18 @@ function hp_order_notify(PDO $db,array $config,int $id,string $kind,bool $retry=
   $status='sent';
  }catch(Throwable $e){error_log('HEROPRINT order notification: '.get_class($e));}
  $db->prepare("UPDATE hp_orders SET $col=? WHERE id=?")->execute([$status,$id]);
+}
+
+function hp_mail_action_text(array $actions):string{
+ $out='';foreach($actions as $action){$out.="\n\n".$action['label'].": ".$action['url'];}return $out;
+}
+function hp_mail_action_html(array $actions):string{
+ $out='';foreach($actions as $action){
+  $label=htmlspecialchars($action['label'],ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8');$url=htmlspecialchars($action['url'],ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8');
+  $style=!empty($action['secondary'])?'color:#526071;font-size:13px;text-decoration:underline;':'display:inline-block;background:#0878d1;color:#ffffff;padding:15px 26px;border-radius:6px;font-weight:bold;text-decoration:none;';
+  $out.='<p style="margin:18px 0"><a style="'.$style.'" href="'.$url.'">'.$label.'</a></p>';
+ }return $out;
+}
+function hp_quote_mail_actions(string $link):array{
+ return [['label'=>'Angebot annehmen','url'=>$link],['label'=>'Angebot ablehnen','url'=>$link.'&intent=decline','secondary'=>true]];
 }

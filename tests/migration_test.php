@@ -62,3 +62,10 @@ verify(hp_inbound_match($db,'Re: ['.$id.']','test@example.invalid')===$id,'Inbou
 
 require __DIR__.'/../lib/billing_extra.php';foreach(explode(';',file_get_contents(__DIR__.'/../install/007_billing_extra.sql')) as $statement){if(trim($statement)!=='')$db->exec($statement);}
 $cn=hp_cancel_invoice($db,$oid,'Teststorno');verify($cn!==$invoice['invoice_number'],'Cancellation has own number');verify(hp_cancel_invoice($db,$oid,'Teststorno')===$cn,'Cancellation idempotent');$q=$db->prepare('SELECT pdf_snapshot FROM hp_invoice_cancellations WHERE cancellation_number=?');$q->execute([$cn]);verify(str_contains($q->fetchColumn(),'TESTSTORNO'),'Cancellation PDF');
+
+$actions=hp_quote_mail_actions(hp_portal_url(str_repeat('a',64)));$html=hp_mail_action_html($actions);
+verify(str_contains($html,'Angebot annehmen')&&str_contains($html,'Angebot ablehnen'),'Both offer actions present');
+verify(str_contains($html,'&amp;intent=decline'),'Decline URL escaped');
+verify(str_contains(hp_mail_action_text($actions),'intent=decline'),'Plain text decline link');
+verify(str_contains($url,'/angebot/index.php?view=order&token='),'Order URL uses existing portal entry');
+verify(is_file(__DIR__.'/../lib/order_status_page.php'),'Order status handler present');
