@@ -123,7 +123,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
   }
   $q=$db->prepare('SELECT COALESCE(SUM(total_cents),0) FROM hp_quote_items WHERE quote_id=?');$q->execute([$qid]);$total=(int)$q->fetchColumn();
   if($total<0||$total>999999999)throw new InvalidArgumentException('Gesamtsumme außerhalb des erlaubten Bereichs. Bitte Rabatt oder Positionen prüfen.');
-  $db->prepare('UPDATE hp_quotes SET total_cents=? WHERE id=?')->execute([$total,$qid]);$db->commit();redirect('quotes.php?quote='.$qid);
+  $db->prepare('UPDATE hp_quotes SET total_cents=? WHERE id=?')->execute([$total,$qid]);$db->prepare('DELETE FROM hp_portal_terms WHERE quote_id=?')->execute([$qid]);$db->commit();redirect('quotes.php?quote='.$qid);
  }
  throw new InvalidArgumentException('Unbekannte Aktion.');
 }

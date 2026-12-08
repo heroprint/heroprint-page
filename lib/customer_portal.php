@@ -48,8 +48,8 @@ function hp_portal_issue_locked(PDO $db,array $quote,array $settings): string {
  return $token;
 }
 function hp_portal_url(string $token):string{return 'https://www.heroprint.de/angebot/?token='.rawurlencode($token);}
-function hp_portal_load(PDO $db,string $token):array{
- $q=$db->prepare("SELECT q.id,q.request_id,q.quote_number,q.version,q.recipient_email,q.recipient_name,q.valid_until,q.total_cents,q.status,q.delivery_status,t.contract_snapshot,t.expires_at,t.revoked_at,r.archived,d.decision,o.order_number FROM hp_customer_tokens t JOIN hp_quotes q ON q.id=t.quote_id JOIN requests r ON r.request_id=q.request_id LEFT JOIN hp_quote_decisions d ON d.quote_id=q.id LEFT JOIN hp_orders o ON o.quote_id=q.id WHERE t.token_hash=?");
+function hp_portal_load(PDO $db,string $token,bool $lock=false):array{
+ $q=$db->prepare("SELECT q.id,q.request_id,q.quote_number,q.version,q.recipient_email,q.recipient_name,q.valid_until,q.total_cents,q.status,q.delivery_status,t.contract_snapshot,t.expires_at,t.revoked_at,r.archived,d.decision,o.order_number FROM hp_customer_tokens t JOIN hp_quotes q ON q.id=t.quote_id JOIN requests r ON r.request_id=q.request_id LEFT JOIN hp_quote_decisions d ON d.quote_id=q.id LEFT JOIN hp_orders o ON o.quote_id=q.id WHERE t.token_hash=?".($lock?' FOR UPDATE':''));
  $q->execute([hp_portal_hash($token)]);$row=$q->fetch();
  if(!$row||$row['revoked_at']!==null||$row['expires_at']<gmdate('Y-m-d H:i:s')||!$row['contract_snapshot'])throw new InvalidArgumentException('Angebotslink ungültig oder abgelaufen.');
  $row['contract']=json_decode($row['contract_snapshot'],true,512,JSON_THROW_ON_ERROR);return $row;
@@ -62,7 +62,7 @@ function hp_portal_decide(PDO $db,string $token,string $decision,array $shipping
   // Lock quote then request, same order as admin quote sending.
   $q=$db->prepare('SELECT id FROM hp_quotes WHERE id=? FOR UPDATE');$q->execute([$initial['id']]);
   $q=$db->prepare('SELECT archived FROM requests WHERE request_id=? FOR UPDATE');$q->execute([$initial['request_id']]);$archived=$q->fetchColumn();
-  $row=hp_portal_load($db,$token);
+  $row=hp_portal_load($db,$token,true);
   if($row['decision']!==null){$db->commit();return ['decision'=>$row['decision'],'order_number'=>$row['order_number'],'created'=>false];}
   if((int)$archived!==0||$row['status']!=='sent'||$row['delivery_status']!=='sent'||(hp_portal_settings($db)['portal_enabled']??'0')!=='1')throw new InvalidArgumentException('Angebot nicht verfügbar.');
   $q=$db->prepare('SELECT 1 FROM hp_orders WHERE request_id=?');$q->execute([$row['request_id']]);if($q->fetchColumn())throw new InvalidArgumentException('Anfrage bereits beauftragt.');

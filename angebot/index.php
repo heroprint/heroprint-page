@@ -9,7 +9,7 @@ function p(string $k):string{return is_string($_POST[$k]??null)?trim($_POST[$k])
 function money($v):string{return number_format((int)$v/100,2,',','.').' €';}
 function address_fields(string $prefix,bool $required):void{
  $labels=['first_name'=>'Vorname','last_name'=>'Nachname','company'=>'Firma (optional)','street'=>'Straße','house_number'=>'Hausnummer','extra'=>'Adresszusatz (optional)','postal_code'=>'PLZ','city'=>'Ort'];
- foreach($labels as $key=>$label){$v=$_POST[$prefix][$key]??'';echo '<label>'.h($label).'<input name="'.h($prefix.'['.$key.']').'" maxlength="150" value="'.h(is_string($v)?$v:'').'" '.($required&&!in_array($key,['company','extra'],true)?'required':'').'></label>';}
+ foreach($labels as $key=>$label){$v=is_array($_POST[$prefix]??null)?($_POST[$prefix][$key]??''):'';echo '<label>'.h($label).'<input name="'.h($prefix.'['.$key.']').'" maxlength="150" value="'.h(is_string($v)?$v:'').'" '.($required&&!in_array($key,['company','extra'],true)?'required':'').'></label>';}
  echo '<p>Land: Deutschland</p>';
 }
 try{
