@@ -19,8 +19,11 @@ Die Seite benötigt keinen Build-Prozess und keine npm-Abhängigkeiten. GSAP wir
 ## STRATO: Kontaktformular (PHP 8.4)
 - PHP mit cURL und OpenSSL; ausgehende HTTPS- und SMTP-Verbindungen erforderlich.
 - Website-Dateien inklusive contact.php und vendor/ in das Zielverzeichnis von heroprint.de unter htdocs hochladen. GitHub Pages führt PHP nicht aus.
-- Auf derselben Ebene wie htdocs einen Ordner heroprint-private anlegen (nicht öffentlich; ggf. SFTP-Hauptzugang erforderlich). Dort config.example.php als contact-config.php speichern, die drei Platzhalter ersetzen. Für rate_limit_key beispielsweise 64 zufällige Hex-Zeichen verwenden (Passwortgenerator). PHP muss im privaten Ordner lesen und schreiben können. Keine Zugangsdaten in GitHub.
+- Auf derselben Ebene wie /home einen Ordner heroprint-private anlegen (nicht öffentlich; ggf. SFTP-Hauptzugang erforderlich). Dort config.example.php als contact-config.php speichern, die drei Platzhalter ersetzen. Für rate_limit_key beispielsweise 64 zufällige Hex-Zeichen verwenden (Passwortgenerator). PHP muss im privaten Ordner lesen und schreiben können. Keine Zugangsdaten in GitHub.
 - Turnstile: heroprint.de und www.heroprint.de als Hostnamen; Aktion contact. Site Key ist öffentlich im HTML hinterlegt.
 - SMTP: anfrage@heroprint.de -> info@heroprint.de, Reply-To Besucher. Port 465 TLS.
 - Test: gültige Anfrage, ungültige E-Mail, POST ohne Token (400), abgelaufener Token, Mehrfachanfragen (429), Empfang und Reply-To prüfen. HTTPS und Datenschutz/Impressum vor Livegang prüfen.
 - PHPMailer 7.4.1 (LGPL-2.1), unveränderte SMTP-Klassen unter vendor/phpmailer. Bei Updates Sicherheitsversionen prüfen.
+
+## Management 1.0
+Import install/schema.sql via phpMyAdmin before replacing contact.php. Add DB settings and admin password hash to private config. Admin at /admin/. Do not upload install/ to webspace. Existing emails are not imported. Test DB, both emails and admin before live use.

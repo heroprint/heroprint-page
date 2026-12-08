@@ -8,9 +8,9 @@ header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: no-store');
 header('X-Content-Type-Options: nosniff');
 
-function reply(int $status, string $message): never {
+function reply(int $status, string $message, array $extra = []): never {
     http_response_code($status);
-    echo json_encode(['ok' => $status === 200, 'message' => $message], JSON_UNESCAPED_UNICODE);
+    echo json_encode(['ok' => $status === 200, 'message' => $message] + $extra, JSON_UNESCAPED_UNICODE);
     exit;
 }
 function field(string $key): string {
@@ -83,6 +83,13 @@ try {
     $stage = 'send-limit';
     limitRequests($rateDir, 'sent-' . hash_hmac('sha256', $ip, $config['rate_limit_key']), 5, 900);
     limitRequests($rateDir, 'global-sent', 50, 900);
+    $stage = 'database';
+    require __DIR__ . '/lib/database.php';
+    $db = hp_db($config);
+    // Persist before attempting any email; failures never discard the request.
+    $requestId = hp_store($db, $name, $email, $url, $project);
+    $internalSent = false; $customerSent = false;
+    try {
     $stage = 'mailer-library';
     require __DIR__ . '/vendor/phpmailer/src/Exception.php';
     require __DIR__ . '/vendor/phpmailer/src/PHPMailer.php';
@@ -95,13 +102,13 @@ try {
     $mail->Timeout = 12; $mail->CharSet = 'UTF-8';
     $mail->setFrom('anfrage@heroprint.de', 'HEROPRINT Website');
     $mail->addAddress('info@heroprint.de'); $mail->addReplyTo($email, $name);
-    $mail->Subject = 'Neue Projektanfrage | HEROPRINT';
-    $mail->AltBody = "Neue Projektanfrage\n\nName: $name\nE-Mail: $email\nModell-Link: " . ($url ?: 'Nicht angegeben') . "\n\nProjektbeschreibung:\n$project";
+    $mail->Subject = '[' . $requestId . '] Neue Projektanfrage | HEROPRINT';
+    $mail->AltBody = "Neue Projektanfrage $requestId\n\nName: $name\nE-Mail: $email\nModell-Link: " . ($url ?: 'Nicht angegeben') . "\n\nProjektbeschreibung:\n$project";
     $escape = static fn(string $value): string => htmlspecialchars($value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
     $safeName = $escape($name);
     $safeEmail = $escape($email);
     $safeProject = nl2br($escape($project), false);
-    $replyLink = $escape('mailto:' . rawurlencode($email) . '?subject=' . rawurlencode('Re: Deine Projektanfrage | HEROPRINT'));
+    $replyLink = $escape('mailto:' . rawurlencode($email) . '?subject=' . rawurlencode('Re: [' . $requestId . '] Deine Projektanfrage | HEROPRINT'));
     $model = '<p style="color:#64748b;margin:0">Kein Modell-Link angegeben.</p>';
     if ($url !== '') {
         $safeUrl = $escape($url);
@@ -120,7 +127,7 @@ try {
 <div style="font-size:11px;letter-spacing:1px;color:#a6b0bd;margin-top:8px">3D-DRUCK &middot; CAD &middot; KLEINSERIE</div></td></tr>
 <tr><td style="padding:30px;background:#ffffff">
 <div style="font-size:11px;color:#64748b;letter-spacing:1px;font-weight:bold">WEBSITE-KONTAKTFORMULAR</div>
-<h1 style="font-size:26px;margin:10px 0;color:#101827">Neue Projektanfrage</h1>
+<h1 style="font-size:26px;margin:10px 0;color:#101827">Neue Projektanfrage</h1><p style="font-size:18px;color:#0878d1;font-weight:bold">$requestId</p>
 <p style="color:#475569;font-size:15px;line-height:1.6;margin:0 0 24px">Eine neue Anfrage wurde über deine HEROPRINT-Website eingereicht.</p>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="#f1f5f9" style="border-radius:8px">
 <tr><td style="padding:18px 18px 6px;font-size:11px;letter-spacing:1px;color:#64748b;font-weight:bold">KUNDENINFORMATIONEN</td></tr>
@@ -136,10 +143,31 @@ $model
 </table></td></tr></table></body></html>
 HTML;
     $mail->send();
-    reply(200, 'Anfrage versendet.');
+    $internalSent = true;
+    } catch (Throwable $e) { error_log('HEROPRINT internal mail failed: ' . get_class($e)); }
+    hp_mail_status($db,$requestId,'internal',$internalSent?'sent':'failed');
+    try {
+        // Separate message and recipients; never echo unverified customer content to third parties.
+        $confirmation = new PHPMailer(true);
+        $confirmation->isSMTP(); $confirmation->Host='smtp.strato.de'; $confirmation->Port=465;
+        $confirmation->SMTPSecure=PHPMailer::ENCRYPTION_SMTPS; $confirmation->SMTPAuth=true;
+        $confirmation->Username='anfrage@heroprint.de'; $confirmation->Password=$config['smtp_password'];
+        $confirmation->Timeout=12; $confirmation->CharSet='UTF-8';
+        $confirmation->setFrom('anfrage@heroprint.de','HEROPRINT');
+        $confirmation->addAddress($email); $confirmation->addReplyTo('info@heroprint.de','HEROPRINT');
+        $confirmation->Subject='[' . $requestId . '] Deine Anfrage ist angekommen!';
+        $confirmation->isHTML(true);
+        $confirmation->AltBody="Vielen Dank für deine Anfrage bei HEROPRINT. Deine Anfrage-ID: $requestId. Wir melden uns schnellstmöglich. Bei Rückfragen: info@heroprint.de.";
+        $confirmation->Body=<<<HTML
+<!doctype html><html lang="de"><meta charset="utf-8"><body style="margin:0;background:#e8edf3;font-family:Arial,sans-serif"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" style="padding:24px 10px"><table role="presentation" width="100%" style="max-width:640px;background:#fff" cellpadding="0" cellspacing="0"><tr><td bgcolor="#0b1019" style="padding:28px;color:#24c9ed;border-bottom:4px solid #16bde9;font-size:30px;font-weight:bold">HEROPRINT<br><span style="font-size:11px;color:#a6b0bd">3D-DRUCK · CAD · KLEINSERIE</span></td></tr><tr><td style="padding:30px;color:#101827"><h1 style="font-size:24px">Deine Anfrage ist angekommen!</h1><p style="line-height:1.6">Vielen Dank für dein Interesse an HEROPRINT. Wir haben deine Anfrage erhalten und melden uns schnellstmöglich bei dir.</p><table role="presentation" width="100%" bgcolor="#f1f5f9"><tr><td align="center" style="padding:24px"><span style="font-size:12px;color:#64748b">DEINE ANFRAGE-ID</span><br><strong style="font-size:25px;color:#0878d1">$requestId</strong><br><span style="color:#16834a">Erfolgreich eingegangen</span></td></tr></table><p style="line-height:1.6">Bitte gib bei Rückfragen diese ID an. Dies ist eine Eingangsbestätigung, noch keine Auftragsannahme.</p><p>Viele Grüße<br>Dein HEROPRINT-Team</p><p><a href="mailto:info@heroprint.de" style="color:#0878d1">info@heroprint.de</a></p></td></tr><tr><td bgcolor="#0b1019" align="center" style="padding:20px;color:#a6b0bd;font-size:12px">www.heroprint.de</td></tr></table></td></tr></table></body></html>
+HTML;
+        $confirmation->send(); $customerSent=true;
+    } catch(Throwable $e) { error_log('HEROPRINT customer mail failed: ' . get_class($e)); }
+    hp_mail_status($db,$requestId,'customer',$customerSent?'sent':'failed');
+    reply(200,'Anfrage gespeichert.',['request_id'=>$requestId,'confirmation_sent'=>$customerSent]);
 } catch (Throwable $e) {
     // Do not log request content, credentials, or SMTP debug output.
     error_log('HEROPRINT contact: ' . ($stage ?? 'unknown') . ' / ' . get_class($e));
-    $reference = ['config'=>'C01','rate-limit'=>'C02','turnstile'=>'C03','send-limit'=>'C04','mailer-library'=>'C05','smtp'=>'C06'][$stage ?? ''] ?? 'C00';
+    $reference = ['config'=>'C01','rate-limit'=>'C02','turnstile'=>'C03','send-limit'=>'C04','mailer-library'=>'C05','smtp'=>'C06','database'=>'C07'][$stage ?? ''] ?? 'C00';
     reply(503, 'Versand derzeit nicht möglich (' . $reference . '). Bitte versuche es später erneut oder schreibe an info@heroprint.de.');
 }
