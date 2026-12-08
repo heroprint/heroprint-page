@@ -73,3 +73,13 @@ function hp_processing_mail(PDO $db,array $config,int $id,string $kind):void{
  }catch(Throwable $e){error_log('HEROPRINT processing mail: '.get_class($e));}
  $db->prepare("UPDATE $table SET $col=? WHERE $key=?")->execute([$status,$id]);
 }
+
+function hp_order_access_issue(PDO $db,int $id):string{
+ $token=bin2hex(random_bytes(32));
+ $db->prepare('INSERT INTO hp_order_access(order_id,token_hash,expires_at) VALUES (?,?,DATE_ADD(UTC_TIMESTAMP(),INTERVAL 90 DAY)) ON DUPLICATE KEY UPDATE token_hash=VALUES(token_hash),expires_at=VALUES(expires_at)')->execute([$id,hash('sha256',$token)]);
+ return 'https://www.heroprint.de/auftrag/?token='.$token;
+}
+function hp_order_access_load(PDO $db,string $token):array{
+ if(!preg_match('/^[a-f0-9]{64}$/D',$token))throw new InvalidArgumentException('Ungültiger Link.');
+ $q=$db->prepare('SELECT o.id,o.order_number,o.status,o.total_cents,o.is_test FROM hp_order_access a JOIN hp_orders o ON o.id=a.order_id WHERE a.token_hash=? AND a.expires_at>=UTC_TIMESTAMP()');$q->execute([hash('sha256',$token)]);$o=$q->fetch();if(!$o)throw new InvalidArgumentException('Link abgelaufen.');return $o;
+}
