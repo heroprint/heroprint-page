@@ -1010,3 +1010,10 @@ img {
  .fake-link{font-size:9px;padding:11px}
  .timeline-cta{width:100%;font-size:12px;text-align:center}
 }
+
+/* Contact form security and feedback */
+.contact-trap{position:absolute!important;left:-10000px!important;width:1px;height:1px;overflow:hidden}
+#projectForm .cf-turnstile{width:100%;min-height:65px}
+#projectForm button:disabled{opacity:.55;cursor:wait}
+#formNote[data-state="success"]{color:#8ee6a5}
+#formNote[data-state="error"]{color:#ffaaaa}
