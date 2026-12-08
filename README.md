@@ -29,4 +29,13 @@ Die Seite benötigt keinen Build-Prozess und keine npm-Abhängigkeiten. GSAP wir
 Import install/schema.sql via phpMyAdmin before replacing contact.php. Add DB settings and admin password hash to private config. Admin at /admin/. Do not upload install/ to webspace. Existing emails are not imported. Test DB, both emails and admin before live use.
 
 ## Management 1.1 development
-Back up DB; import install/001_quote_management.sql before deploying admin files. Additive migration. Draft quotes and calculation available; PDF, sending, versioning and customer communication are not yet enabled. Existing contact flow unchanged.
+Back up DB; import install/001_quote_management.sql before deploying admin files. Additive migration. Draft quotes, calculation, PDF snapshots, versioning and outgoing customer communication are implemented; live verification pending. Existing contact flow unchanged.
+
+### 1.1 deployment and verification (development branch)
+1. Export a full database backup and back up existing web files.
+2. Import install/001_quote_management.sql followed by install/002_quote_delivery.sql via phpMyAdmin. Do not upload install/ to the web root.
+3. Upload admin/ and lib/ (including hidden .htaccess). Existing contact-config.php remains unchanged. PHP requires PDO MySQL, mbstring and iconv in addition to the existing SMTP requirements.
+4. Log in and set full legal issuer name, business address and applicable tax wording under Einstellungen before sending a quote. Check legal terms, delivery and payment conditions separately; no binding customer checkout is implemented here.
+5. Create a test quote for your own email address; verify calculations, PDF preview (including umlauts, lengthy labels and multiple pages), SMTP attachment, immutable PDF download, failed delivery status, retry and version copy. Do not use real customers until verified.
+6. Existing requests with linked quotes or messages cannot be physically deleted due to foreign-key protection. Archive them instead; a complete privacy deletion workflow remains to be implemented.
+7. Pending mail status after interruption requires manual mailbox verification before any recovery; automatic queue/recovery and incoming IMAP are not implemented. Customer master data and customer portal are still outstanding.
