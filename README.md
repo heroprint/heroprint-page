@@ -47,3 +47,6 @@ Import install/003_customers_calculation.sql after 001 and 002. Customer records
 Run `find admin lib -name '*.php' -exec php -l {} \\;`, `php tests/quote_pdf_test.php`, and `node --check admin/quote-editor.js`. GitHub Actions performs the same basic checks when enabled. These are syntax and PDF smoke checks, not MariaDB/SMTP integration tests. Do not deploy tests/ or .github/ to STRATO.
 
 The MariaDB 11.8 CI job uses disposable test credentials and checks upgrade of a populated 1.0 schema, signed discounts, binary PDF persistence and foreign-key protection. It does not test the browser or real SMTP. PDF downloads use attachment disposition to avoid browser CSP viewer incompatibilities.
+
+## Management 1.2 development
+Migration 004 adds hashed expiring quote tokens, order numbers, immutable address/contract snapshots and quote decisions. The portal is disabled by default; no customer-facing endpoint or acceptance email is available in this foundation commit. Initial delivery scope is Germany; one order per request. Do not deploy until the complete portal and legal information are verified.
