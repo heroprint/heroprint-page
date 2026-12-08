@@ -56,3 +56,6 @@ hp_shipment_book($db,$oid,'DHL','123456789');hp_shipment_book($db,$oid,'DHL','12
 $q=$db->prepare('SELECT status FROM hp_orders WHERE id=?');$q->execute([$oid]);verify($q->fetchColumn()==='shipped','Shipment updates order');
 $url=hp_order_access_issue($db,$oid);parse_str(parse_url($url,PHP_URL_QUERY),$args);verify((int)hp_order_access_load($db,$args['token'])['id']===$oid,'Order link');
 hp_order_access_issue($db,$oid);try{hp_order_access_load($db,$args['token']);throw new RuntimeException('Old order token accepted');}catch(InvalidArgumentException $e){verify(true,'Order token rotated');}
+
+require __DIR__.'/../lib/inbound_mail.php';foreach(explode(';',file_get_contents(__DIR__.'/../install/006_inbound_mail.sql')) as $statement){if(trim($statement)!=='')$db->exec($statement);}
+verify(hp_inbound_match($db,'Re: ['.$id.']','test@example.invalid')===$id,'Inbound routing');verify(hp_inbound_match($db,$id,'other@example.invalid')===null,'Unknown sender not assigned');
