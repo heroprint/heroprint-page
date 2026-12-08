@@ -24,7 +24,7 @@ try{$db->prepare('DELETE FROM requests WHERE request_id=?')->execute([$id]);thro
 require __DIR__.'/../lib/customer_portal.php';
 foreach(explode(';',file_get_contents(__DIR__.'/../install/004_customer_portal.sql')) as $statement){if(trim($statement)!=='')$db->exec($statement);}
 $db->exec("UPDATE hp_settings SET setting_value='1' WHERE setting_key='portal_enabled'");
-foreach(['issuer_name'=>'Test HEROPRINT','issuer_address'=>'Teststraße 1','portal_privacy_url'=>'https://example.invalid/privacy','portal_legal_url'=>'https://example.invalid/legal'] as $k=>$v)$db->prepare('UPDATE hp_settings SET setting_value=? WHERE setting_key=?')->execute([$v,$k]);
+foreach(['issuer_name'=>'Test HEROPRINT','issuer_address'=>'Teststraße 1','portal_privacy_url'=>'https://example.invalid/privacy','portal_legal_url'=>'https://example.invalid/legal','portal_test_email'=>'test@example.invalid'] as $k=>$v)$db->prepare('UPDATE hp_settings SET setting_value=? WHERE setting_key=?')->execute([$v,$k]);
 $db->prepare("UPDATE hp_quotes SET delivery_status='sent' WHERE id=?")->execute([$qid]);
 $db->prepare("INSERT INTO hp_portal_terms(quote_id,delivery,payment,withdrawal) VALUES (?,'Versand inklusive, 5 Tage','Vorkasse','Testbedingungen – nicht für echte Kunden')")->execute([$qid]);
 $q=$db->prepare('SELECT * FROM hp_quotes WHERE id=?');$q->execute([$qid]);$quote=$q->fetch();

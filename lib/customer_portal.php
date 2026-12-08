@@ -30,10 +30,10 @@ function hp_portal_settings(PDO $db): array {
 }
 function hp_portal_contract(PDO $db,array $quote,array $settings): array {
  $q=$db->prepare('SELECT delivery,payment,withdrawal FROM hp_portal_terms WHERE quote_id=?');$q->execute([$quote['id']]);$terms=$q->fetch();
- if(($settings['portal_enabled']??'0')!=='1'||!$terms)throw new InvalidArgumentException('Kundenportal deaktiviert oder Angebotsbedingungen fehlen.');
+ if(($settings['portal_enabled']??'0')!=='1'||!$terms||!hp_portal_recipient_allowed($settings,$quote['recipient_email']))throw new InvalidArgumentException('Kundenportal deaktiviert oder Angebotsbedingungen fehlen.');
  foreach(['issuer_name','issuer_address','tax_note','portal_privacy_url','portal_legal_url'] as $k)if(empty($settings[$k]))throw new InvalidArgumentException('Portal-Pflichtangaben fehlen.');
  foreach(['portal_privacy_url','portal_legal_url'] as $k)if(!filter_var($settings[$k],FILTER_VALIDATE_URL)||parse_url($settings[$k],PHP_URL_SCHEME)!=='https')throw new InvalidArgumentException('HTTPS-Rechtslinks erforderlich.');
- return $terms+['issuer_name'=>$settings['issuer_name'],'issuer_address'=>$settings['issuer_address'],'tax_note'=>$settings['tax_note'],'privacy_url'=>$settings['portal_privacy_url'],'legal_url'=>$settings['portal_legal_url']];
+ return $terms+['issuer_name'=>$settings['issuer_name'],'issuer_address'=>$settings['issuer_address'],'tax_note'=>$settings['tax_note'],'privacy_url'=>$settings['portal_privacy_url'],'legal_url'=>$settings['portal_legal_url'],'test_mode'=>($settings['portal_live']??'0')!=='1'];
 }
 function hp_portal_issue_locked(PDO $db,array $quote,array $settings): string {
  if(!$db->inTransaction())throw new LogicException('Transaction required');
@@ -51,7 +51,7 @@ function hp_portal_url(string $token):string{return 'https://www.heroprint.de/an
 function hp_portal_load(PDO $db,string $token,bool $lock=false):array{
  $q=$db->prepare("SELECT q.id,q.request_id,q.quote_number,q.version,q.recipient_email,q.recipient_name,q.valid_until,q.total_cents,q.status,q.delivery_status,t.contract_snapshot,t.expires_at,t.revoked_at,r.archived,d.decision,o.order_number FROM hp_customer_tokens t JOIN hp_quotes q ON q.id=t.quote_id JOIN requests r ON r.request_id=q.request_id LEFT JOIN hp_quote_decisions d ON d.quote_id=q.id LEFT JOIN hp_orders o ON o.quote_id=q.id WHERE t.token_hash=?".($lock?' FOR UPDATE':''));
  $q->execute([hp_portal_hash($token)]);$row=$q->fetch();
- if(!$row||$row['revoked_at']!==null||$row['expires_at']<gmdate('Y-m-d H:i:s')||!$row['contract_snapshot'])throw new InvalidArgumentException('Angebotslink ungültig oder abgelaufen.');
+ if(!$row||!hp_portal_recipient_allowed(hp_portal_settings($db),$row['recipient_email'])||$row['revoked_at']!==null||$row['expires_at']<gmdate('Y-m-d H:i:s')||!$row['contract_snapshot'])throw new InvalidArgumentException('Angebotslink ungültig oder abgelaufen.');
  $row['contract']=json_decode($row['contract_snapshot'],true,512,JSON_THROW_ON_ERROR);return $row;
 }
 function hp_portal_decide(PDO $db,string $token,string $decision,array $shipping=[],array $billing=[],string $note=''):array{
@@ -64,7 +64,7 @@ function hp_portal_decide(PDO $db,string $token,string $decision,array $shipping
   $q=$db->prepare('SELECT archived FROM requests WHERE request_id=? FOR UPDATE');$q->execute([$initial['request_id']]);$archived=$q->fetchColumn();
   $row=hp_portal_load($db,$token,true);
   if($row['decision']!==null){$db->commit();return ['decision'=>$row['decision'],'order_number'=>$row['order_number'],'created'=>false];}
-  if((int)$archived!==0||$row['status']!=='sent'||$row['delivery_status']!=='sent'||!hp_portal_enabled_locked($db))throw new InvalidArgumentException('Angebot nicht verfügbar.');
+  if((int)$archived!==0||$row['status']!=='sent'||$row['delivery_status']!=='sent'||!hp_portal_enabled_locked($db)||!hp_portal_recipient_allowed(hp_portal_settings($db),$row['recipient_email']))throw new InvalidArgumentException('Angebot nicht verfügbar.');
   $q=$db->prepare('SELECT 1 FROM hp_orders WHERE request_id=?');$q->execute([$row['request_id']]);if($q->fetchColumn())throw new InvalidArgumentException('Anfrage bereits beauftragt.');
   $number=null;$orderId=null;
   if($decision==='accepted'){
@@ -72,7 +72,7 @@ function hp_portal_decide(PDO $db,string $token,string $decision,array $shipping
    if(!preg_match('//u',$note)||mb_strlen($note)>2000)throw new InvalidArgumentException('Anmerkung zu lang.');
    $number=hp_portal_order_number($db);
    $q=$db->prepare('SELECT label,quantity,unit_cents,total_cents FROM hp_quote_items WHERE quote_id=? ORDER BY id');$q->execute([$row['id']]);
-   $snapshot=$row['contract']+['quote_number'=>$row['quote_number'],'version'=>$row['version'],'valid_until'=>$row['valid_until'],'items'=>$q->fetchAll(),'total_cents'=>(int)$row['total_cents'],'button'=>'Zahlungspflichtig bestellen'];
+   $snapshot=$row['contract']+['quote_number'=>$row['quote_number'],'version'=>$row['version'],'valid_until'=>$row['valid_until'],'items'=>$q->fetchAll(),'total_cents'=>(int)$row['total_cents'],'button'=>!empty($row['contract']['test_mode'])?'Testbestellung auslösen':'Zahlungspflichtig bestellen'];
    $json=static fn($v)=>json_encode($v,JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE);
    $db->prepare('INSERT INTO hp_orders(order_number,quote_id,request_id,total_cents,customer_email,shipping_address,billing_address,customer_note,contract_snapshot) VALUES (?,?,?,?,?,?,?,?,?)')->execute([$number,$row['id'],$row['request_id'],$row['total_cents'],$row['recipient_email'],$json($shipping),$json($billing),$note,$json($snapshot)]);$orderId=(int)$db->lastInsertId();
    $db->prepare("UPDATE requests SET status='Angebot angenommen',amount=? WHERE request_id=?")->execute([number_format((int)$row['total_cents']/100,2,'.',''),$row['request_id']]);
@@ -87,3 +87,7 @@ function hp_portal_decide(PDO $db,string $token,string $decision,array $shipping
 }
 
 function hp_portal_enabled_locked(PDO $db):bool{$q=$db->query("SELECT setting_value FROM hp_settings WHERE setting_key='portal_enabled' LOCK IN SHARE MODE");return $q->fetchColumn()==='1';}
+
+function hp_portal_recipient_allowed(array $settings,string $email):bool{
+ return ($settings['portal_live']??'0')==='1'||(!empty($settings['portal_test_email'])&&strcasecmp($settings['portal_test_email'],$email)===0);
+}

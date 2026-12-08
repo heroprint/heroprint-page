@@ -1,4 +1,4 @@
--- Management 1.2 foundation; apply only after migrations 001-003.
+-- Management 1.2 foundation. Apply only after migrations 001-003.
 CREATE TABLE IF NOT EXISTS hp_customer_tokens (
  quote_id BIGINT UNSIGNED PRIMARY KEY,
  token_hash CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL UNIQUE,
@@ -40,3 +40,5 @@ INSERT IGNORE INTO hp_settings VALUES ('portal_enabled','0');
 ALTER TABLE hp_customer_tokens ADD COLUMN IF NOT EXISTS contract_snapshot JSON NULL;
 CREATE TABLE IF NOT EXISTS hp_portal_terms (quote_id BIGINT UNSIGNED PRIMARY KEY, delivery TEXT NOT NULL, payment TEXT NOT NULL, withdrawal TEXT NOT NULL, FOREIGN KEY(quote_id) REFERENCES hp_quotes(id) ON DELETE RESTRICT) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 INSERT IGNORE INTO hp_settings VALUES ('portal_privacy_url',''),('portal_legal_url','');
+
+INSERT IGNORE INTO hp_settings VALUES ('portal_test_email',''),('portal_live','0');
