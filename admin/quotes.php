@@ -1,0 +1,53 @@
+<?php
+declare(strict_types=1);
+try{
+require __DIR__.'/bootstrap.php';
+$settings=$db->query('SELECT setting_key,setting_value FROM hp_settings')->fetchAll(PDO::FETCH_KEY_PAIR);
+$materials=$db->query('SELECT * FROM hp_materials ORDER BY name')->fetchAll();
+$view=g('view');$request=g('request');$qid=(int)g('quote');$error='';
+if($_SERVER['REQUEST_METHOD']==='POST'){
+ csrf();$action=p('action');$request=p('request');$qid=(int)p('quote');
+ if($action==='settings'){
+  foreach(['material_cents_kg','print_cents_hour','cad_cents_hour'] as $k){$value=cents(p($k));$db->prepare('UPDATE hp_settings SET setting_value=? WHERE setting_key=?')->execute([$value,$k]);}
+  $days=filter_var(p('valid_days'),FILTER_VALIDATE_INT,['options'=>['min_range'=>1,'max_range'=>365]]);if(!$days)throw new InvalidArgumentException('Gültigkeit ungültig.');
+  $db->prepare("UPDATE hp_settings SET setting_value=? WHERE setting_key='valid_days'")->execute([$days]);redirect('quotes.php?view=settings');
+ }
+ if($action==='material'){
+  $name=p('name');if($name===''||strlen($name)>100)throw new InvalidArgumentException('Materialname ungültig.');
+  $db->prepare('INSERT INTO hp_materials(name,cents_kg) VALUES (?,?) ON DUPLICATE KEY UPDATE cents_kg=VALUES(cents_kg)')->execute([$name,cents(p('price'))]);redirect('quotes.php?view=settings');
+ }
+ if($action==='new'){
+  $q=$db->prepare('SELECT * FROM requests WHERE request_id=? AND archived=0');$q->execute([$request]);$r=$q->fetch();if(!$r)throw new InvalidArgumentException('Anfrage fehlt.');
+  $until=(new DateTimeImmutable('today',new DateTimeZone('Europe/Berlin')))->modify('+'.max(1,min(365,(int)$settings['valid_days'])).' days')->format('Y-m-d');
+  $db->beginTransaction();$db->prepare('INSERT INTO hp_quotes(request_id,recipient_name,recipient_email,valid_until) VALUES (?,?,?,?)')->execute([$request,$r['name'],$r['email'],$until]);$qid=(int)$db->lastInsertId();
+  $number=sprintf('ANG-%s-%04d',date('Y'),$qid);$db->prepare('UPDATE hp_quotes SET quote_number=? WHERE id=?')->execute([$number,$qid]);$db->commit();redirect('quotes.php?quote='.$qid);
+ }
+ if(in_array($action,['add','remove'],true)){
+  $db->beginTransaction();$q=$db->prepare("SELECT * FROM hp_quotes WHERE id=? AND status='draft' FOR UPDATE");$q->execute([$qid]);$quote=$q->fetch();if(!$quote)throw new InvalidArgumentException('Nur Entwürfe sind bearbeitbar.');
+  if($action==='remove')$db->prepare('DELETE FROM hp_quote_items WHERE id=? AND quote_id=?')->execute([(int)p('item'),$qid]);
+  else{
+   $label=p('label');$qty=filter_var(p('quantity'),FILTER_VALIDATE_INT,['options'=>['min_range'=>1,'max_range'=>10000]]);if(!$qty||$label===''||strlen($label)>255)throw new InvalidArgumentException('Position ungültig.');
+   $grams=0;$minutes=0;$mat=0;$print=0;
+   if(p('kind')==='print'){
+    if(!preg_match('/^\d{1,7}(?:[.,]\d{1,3})?$/D',p('grams')))throw new InvalidArgumentException('Materialmenge ungültig.');
+    $grams=(float)str_replace(',','.',p('grams'));$minutes=filter_var(p('minutes'),FILTER_VALIDATE_INT,['options'=>['min_range'=>0,'max_range'=>100000]]);if($minutes===false)throw new InvalidArgumentException('Druckzeit ungültig.');
+    $mat=cents(p('material_rate'));$print=cents(p('print_rate'));$unit=(int)round($grams*$mat/1000+$minutes*$print/60);
+   }else{$unit=cents(p('unit_price'));}
+   $db->prepare('INSERT INTO hp_quote_items(quote_id,label,quantity,grams,print_minutes,material_cents_kg,print_cents_hour,unit_cents,total_cents) VALUES (?,?,?,?,?,?,?,?,?)')->execute([$qid,$label,$qty,$grams,$minutes,$mat,$print,$unit,$unit*$qty]);
+  }
+  $db->prepare('UPDATE hp_quotes SET total_cents=(SELECT COALESCE(SUM(total_cents),0) FROM hp_quote_items WHERE quote_id=?) WHERE id=?')->execute([$qid,$qid]);$db->commit();redirect('quotes.php?quote='.$qid);
+ }
+ throw new InvalidArgumentException('Unbekannte Aktion.');
+}
+$quote=null;$items=[];if($qid){$q=$db->prepare('SELECT * FROM hp_quotes WHERE id=?');$q->execute([$qid]);$quote=$q->fetch();if(!$quote){http_response_code(404);exit('Angebot nicht gefunden.');}$request=$quote['request_id'];$q=$db->prepare('SELECT * FROM hp_quote_items WHERE quote_id=? ORDER BY id');$q->execute([$qid]);$items=$q->fetchAll();}
+$r=null;if($request!==''){$q=$db->prepare('SELECT * FROM requests WHERE request_id=?');$q->execute([$request]);$r=$q->fetch();}
+$q=$db->prepare('SELECT * FROM hp_quotes '.($request!==''?'WHERE request_id=? ':'').'ORDER BY id DESC LIMIT 100');$q->execute($request!==''?[$request]:[]);$quotes=$q->fetchAll();
+}catch(Throwable $e){if(isset($db)&&$db->inTransaction())$db->rollBack();error_log('HEROPRINT quotes: '.get_class($e));http_response_code($e instanceof InvalidArgumentException?400:503);exit($e instanceof InvalidArgumentException?h($e->getMessage()):'Angebotsmodul nicht verfügbar. Migration und Konfiguration prüfen.');}
+?>
+<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>HEROPRINT Angebote</title><link rel="stylesheet" href="admin.css"></head><body><main><header><div><strong class="brand">HEROPRINT</strong><small>PROJECT MANAGEMENT · 1.1</small></div><a href="./">Zur Anfrageverwaltung</a></header><nav class="management-nav"><a href="./">Anfragen</a><a href="quotes.php">Angebote</a><a href="quotes.php?view=messages">Kommunikation</a><a href="quotes.php?view=settings">Einstellungen</a></nav>
+<?php if($view==='settings'):?><h1>Einstellungen</h1><section class="panel"><form method="post"><?=token()?><div class="quote-grid"><?php foreach(['material_cents_kg'=>'Material €/kg','print_cents_hour'=>'Druck €/h','cad_cents_hour'=>'CAD €/h'] as $k=>$label):?><label><?=h($label)?><input name="<?=h($k)?>" type="number" step=".01" min="0" required value="<?=h((int)$settings[$k]/100)?>"></label><?php endforeach;?><label>Angebotsgültigkeit (Tage)<input name="valid_days" type="number" min="1" max="365" value="<?=h($settings['valid_days'])?>"></label></div><button name="action" value="settings">Speichern</button></form></section><section class="panel"><h2>Materialstammdaten</h2><?php foreach($materials as $m):?><p><?=h($m['name'])?> · <?=euro((int)$m['cents_kg'])?>/kg</p><?php endforeach;?><form method="post"><?=token()?><label>Material<input name="name" required></label><label>Preis €/kg<input name="price" type="number" step=".01" min="0" required></label><button name="action" value="material">Anlegen / aktualisieren</button></form></section>
+<?php elseif($view==='messages'):?><h1>Kommunikation</h1><p class="notice">Die Nachrichtenfunktion wird im nächsten Entwicklungsschritt ergänzt. Öffne eine Anfrage über die Anfrageverwaltung.</p>
+<?php else:?><h1>Angebote</h1><?php if($r):?><section class="panel"><b><?=h($r['request_id'])?> · <?=h($r['name'])?></b><p class="project"><?=h($r['project'])?></p><form method="post"><?=token()?><input type="hidden" name="request" value="<?=h($request)?>"><button class="primary" name="action" value="new">Neues Angebot</button></form></section><?php else:?><p>Neue Angebote aus einer Anfrage heraus anlegen.</p><?php endif;?>
+<?php if($quote):?><section class="panel"><h2><?=h($quote['quote_number'])?> · Version <?=h($quote['version'])?></h2><p><?=h($quote['recipient_name'])?> · gültig bis <?=h($quote['valid_until'])?></p><div class="wrap-table"><table class="quote-items"><tr><th>Leistung</th><th>Menge</th><th>Einzelpreis</th><th>Gesamt</th></tr><?php foreach($items as $item):?><tr><td><?=h($item['label'])?><?php if($quote['status']==='draft'):?><form method="post"><?=token()?><input type="hidden" name="quote" value="<?=h($qid)?>"><input type="hidden" name="item" value="<?=h($item['id'])?>"><button name="action" value="remove">Entfernen</button></form><?php endif;?></td><td><?=h($item['quantity'])?></td><td><?=euro((int)$item['unit_cents'])?></td><td><?=euro((int)$item['total_cents'])?></td></tr><?php endforeach;?></table></div><p class="quote-total"><?=euro((int)$quote['total_cents'])?></p></section>
+<?php if($quote['status']==='draft'):?><section class="panel"><h2>Bauteil kalkulieren</h2><form method="post"><?=token()?><input type="hidden" name="quote" value="<?=h($qid)?>"><input type="hidden" name="kind" value="print"><label>Bauteil / Material / Farbe<input name="label" required maxlength="255"></label><div class="quote-grid"><label>Stückzahl<input name="quantity" type="number" min="1" value="1" required></label><label>Gramm je Stück<input name="grams" type="number" step=".001" min="0" required></label><label>Druckminuten je Stück<input name="minutes" type="number" min="0" required></label><label>Material €/kg<input name="material_rate" type="number" step=".01" min="0" value="<?=h((int)$settings['material_cents_kg']/100)?>" required></label><label>Druck €/h<input name="print_rate" type="number" step=".01" min="0" value="<?=h((int)$settings['print_cents_hour']/100)?>" required></label></div><button class="primary" name="action" value="add">Bauteil hinzufügen</button></form></section><section class="panel"><h2>Zusatzleistung</h2><p>CAD-Richtwert: <?=euro((int)$settings['cad_cents_hour'])?>/h</p><form method="post"><?=token()?><input type="hidden" name="quote" value="<?=h($qid)?>"><input type="hidden" name="kind" value="fixed"><label>Leistung (CAD, Lizenz, Verpackung, Versand …)<input name="label" required></label><div class="quote-grid"><label>Menge<input name="quantity" type="number" min="1" value="1" required></label><label>Einzelpreis (€)<input name="unit_price" type="number" min="0" step=".01" required></label></div><button name="action" value="add">Position hinzufügen</button></form></section><?php endif;endif;?>
+<section class="panel"><h2>Übersicht</h2><?php foreach($quotes as $v):?><p><a href="quotes.php?quote=<?=h($v['id'])?>"><?=h($v['quote_number'])?></a> · <?=h($v['recipient_name'])?> · <?=h($v['status'])?> · <?=euro((int)$v['total_cents'])?></p><?php endforeach;?></section><?php endif;?></main></body></html>

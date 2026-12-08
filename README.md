@@ -27,3 +27,6 @@ Die Seite benötigt keinen Build-Prozess und keine npm-Abhängigkeiten. GSAP wir
 
 ## Management 1.0
 Import install/schema.sql via phpMyAdmin before replacing contact.php. Add DB settings and admin password hash to private config. Admin at /admin/. Do not upload install/ to webspace. Existing emails are not imported. Test DB, both emails and admin before live use.
+
+## Management 1.1 development
+Back up DB; import install/001_quote_management.sql before deploying admin files. Additive migration. Draft quotes and calculation available; PDF, sending, versioning and customer communication are not yet enabled. Existing contact flow unchanged.
