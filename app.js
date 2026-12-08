@@ -8,7 +8,24 @@ if(window.gsap&&window.ScrollTrigger&&!reduceMotion){
  gsap.utils.toArray('.split img,.materials img,.portfolio-card').forEach(el=>gsap.from(el,{y:55,opacity:0,duration:.85,scrollTrigger:{trigger:el,start:'top 88%'}}));
 }
 const form=document.querySelector('#projectForm');
-if(form)form.addEventListener('submit',e=>{e.preventDefault();const note=document.querySelector('#formNote');if(note)note.textContent='Deine Angaben sind vollständig. Der echte Versand wird im nächsten Schritt an E-Mail oder ein Formular-Backend angebunden.';});
+if(form){
+ const note=document.querySelector('#formNote');
+ const button=form.querySelector('button[type="submit"]');
+ form.addEventListener('submit',async e=>{
+  e.preventDefault();
+  if(button.disabled)return;
+  const data=new FormData(form);
+  if(!data.get('cf-turnstile-response')){note.textContent='Bitte warte auf die Sicherheitsprüfung.';note.dataset.state='error';return;}
+  button.disabled=true;note.textContent='Anfrage wird gesendet …';note.dataset.state='pending';
+  try{
+   const response=await fetch(form.action,{method:'POST',body:data,headers:{Accept:'application/json'},cache:'no-store'});
+   const result=await response.json();
+   if(!response.ok||result.ok!==true)throw new Error(typeof result.message==='string'?result.message:'Versand fehlgeschlagen.');
+   form.reset();note.textContent=result.request_id?'Vielen Dank! Deine Anfrage '+result.request_id+' wurde gespeichert. '+(result.confirmation_sent?'Eine Bestätigung wurde versendet.':'Die E-Mail-Bestätigung konnte derzeit nicht versendet werden. Bitte notiere deine Anfrage-ID.'):'Vielen Dank! Deine Anfrage wurde versendet.';note.dataset.state='success';
+  }catch(error){note.textContent=error instanceof SyntaxError?'Der Versanddienst ist derzeit nicht verfügbar. Bitte versuche es später erneut oder schreibe an info@heroprint.de.':(error.message==='Failed to fetch'?'Keine Verbindung zum Versanddienst. Bitte versuche es erneut.':error.message);note.dataset.state='error';}
+  finally{button.disabled=false;if(window.turnstile)window.turnstile.reset();}
+ });
+}
 
 const menuToggle=document.querySelector('.menu-toggle');
 const mainNav=document.querySelector('#mainNav');
