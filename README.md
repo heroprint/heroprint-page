@@ -33,15 +33,17 @@ Back up DB; import install/001_quote_management.sql before deploying admin files
 
 ### 1.1 deployment and verification (development branch)
 1. Export a full database backup and back up existing web files.
-2. Import install/001_quote_management.sql followed by install/002_quote_delivery.sql via phpMyAdmin. Do not upload install/ to the web root.
+2. Import install/001_quote_management.sql, install/002_quote_delivery.sql and install/003_customers_calculation.sql in this order via phpMyAdmin. Do not upload install/ to the web root.
 3. Upload admin/ and lib/ (including hidden .htaccess). Existing contact-config.php remains unchanged. PHP requires PDO MySQL, mbstring and iconv in addition to the existing SMTP requirements.
 4. Log in and set full legal issuer name, business address and applicable tax wording under Einstellungen before sending a quote. Check legal terms, delivery and payment conditions separately; no binding customer checkout is implemented here.
-5. Create a test quote for your own email address; verify calculations, PDF preview (including umlauts, lengthy labels and multiple pages), SMTP attachment, immutable PDF download, failed delivery status, retry and version copy. Do not use real customers until verified.
+5. Create a test quote for your own email address; verify calculations, PDF download/preview in local viewer (including umlauts, lengthy labels and multiple pages), SMTP attachment, immutable PDF download, failed delivery status, retry and version copy. Do not use real customers until verified.
 6. Existing requests with linked quotes or messages cannot be physically deleted due to foreign-key protection. Archive them instead; a complete privacy deletion workflow remains to be implemented.
-7. Pending mail status after interruption requires manual mailbox verification before any recovery; automatic queue/recovery and incoming IMAP are not implemented. Customer master data and customer portal are still outstanding.
+7. Pending mail status after interruption requires manual mailbox verification before any recovery; automatic queue/recovery and incoming IMAP are not implemented. Customer portal remains outstanding; customer profiles are available.
 
 ### 1.1 customer and calculation extension
 Import install/003_customers_calculation.sql after 001 and 002. Customer records are grouped by the email address from existing requests; editable profile fields are separate from the original requests. Identical email addresses share a profile. No customer authentication is implied. Discounts are fixed amounts; the total cannot become negative. All calculations are validated on the server. Preview is advisory. Upload admin/quote-editor.js with other admin files. Customer profile deletion and full data retention workflow remain outstanding.
 
 ### Automated checks
 Run `find admin lib -name '*.php' -exec php -l {} \\;`, `php tests/quote_pdf_test.php`, and `node --check admin/quote-editor.js`. GitHub Actions performs the same basic checks when enabled. These are syntax and PDF smoke checks, not MariaDB/SMTP integration tests. Do not deploy tests/ or .github/ to STRATO.
+
+The MariaDB 11.8 CI job uses disposable test credentials and checks upgrade of a populated 1.0 schema, signed discounts, binary PDF persistence and foreign-key protection. It does not test the browser or real SMTP. PDF downloads use attachment disposition to avoid browser CSP viewer incompatibilities.
