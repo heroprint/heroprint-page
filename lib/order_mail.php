@@ -14,13 +14,13 @@ function hp_order_notify(PDO $db,array $config,int $id,string $kind,bool $retry=
  $status='failed';
  try{
   $c=json_decode($o['contract_snapshot'],true,512,JSON_THROW_ON_ERROR);
-  $number=$o['order_number'];$quote=$c['quote_number'];$total=number_format($o['total_cents']/100,2,',','.').' EUR';
-  if($kind==='internal')hp_portal_mail($config,'info@heroprint.de',"Neuer Auftrag $number | $quote","Ein Angebot wurde angenommen.\nAuftrag: $number\nAngebot: $quote\nGesamt: $total\nAdressen und Details: https://www.heroprint.de/admin/orders.php?order=".$id);
+  $number=$o['order_number'];$quote=$c['quote_number'];$testPrefix=$o['is_test']?'[TEST – unverbindlich] ':'';$total=number_format($o['total_cents']/100,2,',','.').' EUR';
+  if($kind==='internal')hp_portal_mail($config,'info@heroprint.de',$testPrefix."Neuer Auftrag $number | $quote",$testPrefix."Ein Angebot wurde angenommen.\nAuftrag: $number\nAngebot: $quote\nGesamt: $total\nAdressen und Details: https://www.heroprint.de/admin/orders.php?order=".$id);
   else{
-   $body="Vielen Dank für deine Bestellung.\nAuftrag: $number\nAngebot: $quote / V".$c['version']."\nGesamt: $total\n";
+   $body=$testPrefix."Vielen Dank für deine Bestellung.\nAuftrag: $number\nAngebot: $quote / V".$c['version']."\nGesamt: $total\n";
    foreach($c['items'] as $i)$body.="\n".$i['quantity'].' × '.$i['label'].' | '.number_format($i['total_cents']/100,2,',','.').' EUR';
-   $body.="\n\nLieferanschrift:\n".hp_address_text(json_decode($o['shipping_address'],true,512,JSON_THROW_ON_ERROR))."\n\nRechnungsanschrift:\n".hp_address_text(json_decode($o['billing_address'],true,512,JSON_THROW_ON_ERROR))."\n\nLieferung: ".$c['delivery']."\nZahlung: ".$c['payment']."\nWiderruf: ".$c['withdrawal']."\nAnbieter: ".$c['issuer_name']." | ".$c['issuer_address']."\n".$c['tax_note']."\nWeitere Vertragsinformationen: ".$c['legal_url']."\nDatenschutz: ".$c['privacy_url']."\n\nViele Grüße\nHEROPRINT";
-   hp_portal_mail($config,$o['customer_email'],"Auftragsbestätigung $number",$body,$o['pdf_snapshot'],$quote.'.pdf');
+   $body.="\n\nLieferanschrift:\n".hp_address_text(json_decode($o['shipping_address'],true,512,JSON_THROW_ON_ERROR))."\n\nRechnungsanschrift:\n".hp_address_text(json_decode($o['billing_address'],true,512,JSON_THROW_ON_ERROR))."\n\nLieferung: ".$c['delivery']."\nZahlung: ".$c['payment']."\nWiderruf: ".$c['withdrawal']."\nAnbieter: ".$c['issuer_name']." | ".$c['issuer_address']."\n".$c['tax_note']."\nWeitere Vertragsinformationen: ".($c['legal_url']?:'Im Testmodus nicht hinterlegt')."\nDatenschutz: ".($c['privacy_url']?:'Im Testmodus nicht hinterlegt')."\n\nViele Grüße\nHEROPRINT";
+   hp_portal_mail($config,$o['customer_email'],$testPrefix."Auftragsbestätigung $number",$body,$o['pdf_snapshot'],$quote.'.pdf');
   }
   $status='sent';
  }catch(Throwable $e){error_log('HEROPRINT order notification: '.get_class($e));}

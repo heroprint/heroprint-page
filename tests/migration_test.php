@@ -37,6 +37,6 @@ $b=array_replace($a,['city'=>'Dortmund','postal_code'=>'44135']);
 try{hp_portal_decide($db,$token,'accepted',[],$b);throw new RuntimeException('Invalid address accepted');}catch(InvalidArgumentException $e){verify(true,'Invalid address rejected');}
 $r=hp_portal_decide($db,$token,'accepted',$a,$b,'Test');verify($r['created']&&str_starts_with($r['order_number'],'AUF-'),'Order created');
 $r2=hp_portal_decide($db,$token,'accepted',$a,$b);verify(!$r2['created']&&$r2['order_number']===$r['order_number'],'Duplicate acceptance idempotent');
-$q=$db->prepare('SELECT * FROM hp_orders WHERE quote_id=?');$q->execute([$qid]);$o=$q->fetch();verify(json_decode($o['billing_address'],true)['city']==='Dortmund','Separate billing address stored');verify((int)$o['total_cents']===3660,'Accepted total immutable');
+$q=$db->prepare('SELECT * FROM hp_orders WHERE quote_id=?');$q->execute([$qid]);$o=$q->fetch();verify(json_decode($o['billing_address'],true)['city']==='Dortmund','Separate billing address stored');verify((int)$o['total_cents']===3660,'Accepted total immutable');verify((int)$o['is_test']===1,'Test order isolated from live metrics');
 $q=$db->prepare('SELECT status FROM requests WHERE request_id=?');$q->execute([$id]);verify($q->fetchColumn()==='Angebot angenommen','Request updated');
 $db->prepare("UPDATE hp_customer_tokens SET expires_at='2000-01-01 00:00:00' WHERE quote_id=?")->execute([$qid]);try{hp_portal_load($db,$token);throw new RuntimeException('Expired token accepted');}catch(InvalidArgumentException $e){verify(true,'Expired link rejected');}

@@ -70,7 +70,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
   }elseif($old['status']==='sent'&&$old['delivery_status']==='failed'&&$old['pdf_snapshot']){
    $pdf=$old['pdf_snapshot'];$db->prepare("UPDATE hp_quotes SET delivery_status='pending' WHERE id=?")->execute([$qid]);
   }else throw new InvalidArgumentException('Angebot bereits freigegeben oder Versandstatus unklar.');
-  $portalLink='';if(hp_portal_enabled_locked($db)&&hp_portal_recipient_allowed($settings,$old['recipient_email'])){$portalLink=hp_portal_url(hp_portal_issue_locked($db,$old,$settings));}
+  $settings=hp_portal_settings($db,true);$portalLink='';if(($settings['portal_enabled']??'0')==='1'&&hp_portal_recipient_allowed($settings,$old['recipient_email'])){$portalLink=hp_portal_url(hp_portal_issue_locked($db,$old,$settings));}else{$db->prepare('UPDATE hp_customer_tokens SET revoked_at=UTC_TIMESTAMP() WHERE quote_id=?')->execute([$qid]);}
   $db->prepare('INSERT INTO hp_quote_mail_attempts(quote_id) VALUES (?)')->execute([$qid]);$attempt=(int)$db->lastInsertId();$db->commit();
   $status='failed';
   $subject='['.$old['request_id'].'] Angebot '.$old['quote_number'].' / V'.$old['version'];

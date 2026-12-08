@@ -42,3 +42,5 @@ CREATE TABLE IF NOT EXISTS hp_portal_terms (quote_id BIGINT UNSIGNED PRIMARY KEY
 INSERT IGNORE INTO hp_settings VALUES ('portal_privacy_url',''),('portal_legal_url','');
 
 INSERT IGNORE INTO hp_settings VALUES ('portal_test_email',''),('portal_live','0');
+
+ALTER TABLE hp_orders ADD COLUMN IF NOT EXISTS is_test TINYINT(1) NOT NULL DEFAULT 0;
