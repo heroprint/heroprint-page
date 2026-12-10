@@ -112,7 +112,8 @@ jobs:
           for cmd in tar sha256sum flock; do
             if command -v "$cmd" >/dev/null; then echo "HP_TOOL_PRESENT $cmd"; else echo "HP_TOOL_MISSING $cmd"; fi
           done
-          "$executable" -r 'exit(class_exists("PharData")&&function_exists("hash_file")&&function_exists("flock")&&function_exists("proc_open")&&extension_loaded("zlib")?0:1);' 2>/dev/null || { echo HP_DEPLOY_TOOL_UNAVAILABLE; exit 5; }
+          "$executable" -r 'exit(function_exists("hash_file")&&function_exists("flock")&&function_exists("proc_open")?0:1);' 2>/dev/null || { echo HP_DEPLOY_TOOL_UNAVAILABLE; exit 5; }
+          command -v tar >/dev/null || { echo HP_DEPLOY_TOOL_UNAVAILABLE; exit 5; }
           echo HP_PHP_DEPLOY_TOOLS_OK
           echo HP_PROBE_OK
           SH

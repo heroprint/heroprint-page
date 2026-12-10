@@ -31,20 +31,23 @@ case "$mode" in
  install)
   [ -d "$stage" ] && [ -f "$stage/bundle.tar.gz" ] || exit 2
   select_php
-  # Use native PHP instead of optional shell utilities. Hold a lock across extraction and installation.
+  # Hold a native PHP lock across checksum, tar extraction and installation.
   "$php_cli" -r '
    [$script,$root,$private,$stage,$expected]=$argv;
    umask(0077);
    $lock=fopen($private."/deploy/.lock","c");
    if(!$lock||!flock($lock,LOCK_EX|LOCK_NB)){echo "HP_DEPLOY_BUSY\n";exit(2);}
    if(!preg_match("/^[a-f0-9]{64}$/D",$expected)||!hash_equals($expected,hash_file("sha256",$stage."/bundle.tar.gz"))){echo "HP_CHECKSUM_FAILED\n";exit(2);}
-   try{
-    if(!mkdir($stage."/unpacked",0700))throw new RuntimeException("stage");
-    $archive=new PharData($stage."/bundle.tar.gz");
-    $archive->extractTo($stage."/unpacked");
-    $argv=["runner.php","install",$root,$private,$stage];$argc=count($argv);
-    require $stage."/unpacked/runner.php";
-   }catch(Throwable $e){echo "HP_EXTRACTION_FAILED\n";exit(2);}
+   if(!mkdir($stage."/unpacked",0700)){echo "HP_STAGE_CREATE_FAILED\n";exit(2);}
+   // STRATO exposes tar, but its PharData extraction failed. Keep the PHP lock.
+   $proc=proc_open(["tar","-xzf",$stage."/bundle.tar.gz","-C",$stage."/unpacked"],[0=>["file","/dev/null","r"],1=>["file",$stage."/extract.log","w"],2=>["file",$stage."/extract-error.log","w"]],$pipes);
+   if(!is_resource($proc)||proc_close($proc)!==0){echo "HP_TAR_EXTRACTION_FAILED\n";exit(2);}
+   foreach(["runner.php","008_web_push.sql","webroot/admin/index.php","webroot/lib/database.php","webroot/index.html"] as $file){
+    if(!is_file($stage."/unpacked/".$file)){echo "HP_ARCHIVE_INCOMPLETE\n";exit(2);}
+   }
+   echo "HP_EXTRACTION_OK\n";
+   $argv=["runner.php","install",$root,$private,$stage];$argc=count($argv);
+   require $stage."/unpacked/runner.php";
   ' "$root" "$private" "$stage" "$expected_hash"
   ;;
  rollback)

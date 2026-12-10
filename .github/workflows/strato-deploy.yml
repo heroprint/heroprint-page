@@ -67,7 +67,8 @@ jobs:
           mkdir -p "$temp/bundle/webroot"
           cp -a admin lib angebot auftrag vendor assets index.html app.js styles.css contact.php "$temp/bundle/webroot/"
           cp deploy/runner.php install/008_web_push.sql "$temp/bundle/"
-          tar -czf "$temp/bundle.tar.gz" -C "$temp/bundle" .
+          tar -czf "$temp/bundle.tar.gz" -C "$temp/bundle" webroot runner.php 008_web_push.sql
+          tar -tzf "$temp/bundle.tar.gz" >/dev/null
           hash="$(sha256sum "$temp/bundle.tar.gz" | cut -d ' ' -f1)"
           remote prepare "$id" | grep -Fx HP_STAGE_READY
           printf 'put "%s" "/heroprint-private/deploy/%s/bundle.tar.gz"\nquit\n' "$temp/bundle.tar.gz" "$id" | sshpass -e sftp "${common[@]}" -P "$SFTP_PORT" -- "$SFTP_USER@$SFTP_HOST" > "$temp/transfer" 2>&1 || { echo "::error::SFTP upload failed"; exit 1; }
