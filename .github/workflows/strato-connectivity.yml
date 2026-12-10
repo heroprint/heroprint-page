@@ -1,0 +1,77 @@
+name: STRATO connectivity (read-only)
+on:
+  workflow_dispatch:
+  push:
+    branches: ['feature/management-ui-2.0']
+    paths: ['.github/workflows/strato-connectivity.yml']
+permissions:
+  contents: read
+jobs:
+  sftp:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    env:
+      SFTP_HOST: ${{ secrets.STRATO_SFTP_HOST }}
+      SFTP_USER: ${{ secrets.STRATO_SFTP_USER }}
+      SSHPASS: ${{ secrets.STRATO_SFTP_PASSWORD }}
+      SFTP_PORT: ${{ secrets.STRATO_SFTP_PORT }}
+      SFTP_PATH: ${{ secrets.STRATO_SFTP_PATH }}
+      SFTP_KNOWN_HOSTS: ${{ secrets.STRATO_SFTP_KNOWN_HOSTS }}
+    steps:
+      - name: Check SFTP configuration and authenticated directory access
+        shell: bash
+        run: |
+          set -euo pipefail
+          for k in SFTP_HOST SFTP_USER SSHPASS SFTP_PORT SFTP_PATH SFTP_KNOWN_HOSTS; do
+            if [[ -z "${!k}" ]]; then echo "::error::Missing configuration: $k"; exit 1; fi
+          done
+          [[ "$SFTP_HOST" =~ ^[A-Za-z0-9.-]+$ && "$SFTP_HOST" != -* && "$SFTP_PORT" =~ ^[0-9]+$ && "$SFTP_USER" =~ ^[A-Za-z0-9_.@-]+$ && "$SFTP_USER" != -* ]] || { echo "::error::Invalid SFTP host, port or user format"; exit 1; }
+          [[ "$SFTP_PATH" =~ ^[A-Za-z0-9_./-]+$ && "$SFTP_PATH" != -* ]] || { echo "::error::Invalid SFTP directory format"; exit 1; }
+          umask 077
+          temp="$(mktemp -d)"
+          trap 'rm -rf "$temp"' EXIT
+          printf '%s\n' "$SFTP_KNOWN_HOSTS" > "$temp/known_hosts"
+          printf 'cd "%s"\npwd\nquit\n' "$SFTP_PATH" > "$temp/commands"
+          if ! command -v sshpass >/dev/null; then sudo apt-get update -qq && sudo apt-get install -y -qq sshpass; fi
+          if sshpass -e sftp -b "$temp/commands" -oBatchMode=no -oStrictHostKeyChecking=yes -oUserKnownHostsFile="$temp/known_hosts" -oGlobalKnownHostsFile=/dev/null -oConnectTimeout=12 -oNumberOfPasswordPrompts=1 -oPubkeyAuthentication=no -P "$SFTP_PORT" -- "$SFTP_USER@$SFTP_HOST" > "$temp/result" 2>&1; then
+            echo "SFTP authentication, host verification and target directory access: OK"
+          else
+            if grep -qi 'host key verification failed\|remote host identification has changed\|no .* host key is known' "$temp/result"; then echo "::error::SSH host key verification failed"
+            elif grep -qi 'permission denied\|authentication failed' "$temp/result"; then echo "::error::SFTP authentication or permission denied"
+            elif grep -qi 'no such file\|couldn.t canonicalize\|not found' "$temp/result"; then echo "::error::SFTP target directory unavailable"
+            elif grep -qi 'timed out\|connection refused\|could not resolve\|network is unreachable' "$temp/result"; then echo "::error::SFTP network connection failed"
+            else echo "::error::SFTP connection or directory check failed"; fi
+            exit 1
+          fi
+  database:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    env:
+      DB_HOST: ${{ secrets.STRATO_DB_HOST }}
+      DB_PORT: ${{ secrets.STRATO_DB_PORT }}
+      DB_NAME: ${{ secrets.STRATO_DB_NAME }}
+      DB_USER: ${{ secrets.STRATO_DB_USER }}
+      MYSQL_PWD: ${{ secrets.STRATO_DB_PASSWORD }}
+    steps:
+      - name: Check external database connectivity (SELECT only)
+        shell: bash
+        run: |
+          set -euo pipefail
+          for k in DB_HOST DB_PORT DB_NAME DB_USER MYSQL_PWD; do
+            if [[ -z "${!k}" ]]; then echo "::error::Missing configuration: $k"; exit 1; fi
+          done
+          [[ "$DB_PORT" =~ ^[0-9]+$ && "$DB_HOST" =~ ^[A-Za-z0-9.-]+$ && "$DB_HOST" != -* ]] || { echo "::error::Invalid database host or port format"; exit 1; }
+          if ! command -v mariadb >/dev/null; then sudo apt-get update -qq && sudo apt-get install -y -qq mariadb-client; fi
+          umask 077
+          temp="$(mktemp -d)"
+          trap 'rm -rf "$temp"' EXIT
+          if mariadb --protocol=TCP --connect-timeout=12 --ssl --ssl-verify-server-cert --host="$DB_HOST" --port="$DB_PORT" --user="$DB_USER" --database="$DB_NAME" --batch --skip-column-names --execute='SELECT 1' > "$temp/result" 2>"$temp/error"; then
+            grep -qx 1 "$temp/result" || { echo "::error::Unexpected database response"; exit 1; }
+            echo "External database authentication and encrypted SELECT 1: OK"
+          else
+            if grep -qi 'access denied' "$temp/error"; then echo "::error::Database authentication or remote access denied"
+            elif grep -qi 'certificate\|ssl\|tls' "$temp/error"; then echo "::error::Database TLS verification failed"
+            elif grep -qi 'unknown database' "$temp/error"; then echo "::error::Configured database unavailable"
+            else echo "::error::Database network connection failed or external access blocked"; fi
+            exit 1
+          fi
