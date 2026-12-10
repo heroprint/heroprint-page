@@ -1,0 +1,18 @@
+{
+  "id": "/admin/",
+  "name": "HEROPRINT Management",
+  "short_name": "HEROPRINT",
+  "start_url": "/admin/",
+  "scope": "/admin/",
+  "display": "standalone",
+  "background_color": "#090e17",
+  "theme_color": "#090e17",
+  "icons": [
+    {
+      "src": "app-icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

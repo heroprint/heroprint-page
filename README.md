@@ -86,3 +86,6 @@ Reporting comparison uses previous-year dates (Feb 29 maps to Feb 28). Open onli
 
 ## Management 2.0 foundation (preview)
 Shared responsive navigation, mobile bottom menu, semantic status labels and compact request summaries. No database migration. Upload admin/ only after staging and regression checks. Existing backend and security headers unchanged. Remaining modules and PWA are follow-up phases. See design-system/MASTER.md.
+
+### Management 2.x workspace preview
+Project links now open a dedicated selected-request view, with split layout on desktop. Reporting includes actionable links. Quote sections collapse, order/payment lists use responsive rows, inbox and outbox have shared tabs. A web manifest enables standalone launch where supported; no service worker, offline customer cache or push notifications. The existing email import and outgoing message stores remain separate. Test authenticated views and all POST actions before deploying. No SQL changes.
