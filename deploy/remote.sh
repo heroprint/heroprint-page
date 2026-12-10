@@ -13,8 +13,6 @@ private="$(cd "$root/../heroprint-private" && pwd -P)"
 dir="$private/deploy"
 mkdir -p "$dir"
 chmod 700 "$dir"
-exec 9>"$dir/.lock"
-flock -n 9 || { echo HP_DEPLOY_BUSY; exit 2; }
 stage="$dir/$id"
 # Discover the CLI independently of the web PHP handler; verify the actual PDO connection.
 select_php() {
@@ -32,17 +30,33 @@ case "$mode" in
   mkdir "$stage"; chmod 700 "$stage"; echo HP_STAGE_READY;;
  install)
   [ -d "$stage" ] && [ -f "$stage/bundle.tar.gz" ] || exit 2
-  [ "$(sha256sum "$stage/bundle.tar.gz" | cut -d ' ' -f1)" = "$expected_hash" ] || { echo HP_CHECKSUM_FAILED; exit 2; }
-  mkdir "$stage/unpacked"
-  tar -xzf "$stage/bundle.tar.gz" -C "$stage/unpacked"
-  # The runner is part of the CI-verified, checksum-pinned bundle.
   select_php
-  "$php_cli" "$stage/unpacked/runner.php" install "$root" "$private" "$stage"
+  # Use native PHP instead of optional shell utilities. Hold a lock across extraction and installation.
+  "$php_cli" -r '
+   [$script,$root,$private,$stage,$expected]=$argv;
+   umask(0077);
+   $lock=fopen($private."/deploy/.lock","c");
+   if(!$lock||!flock($lock,LOCK_EX|LOCK_NB)){echo "HP_DEPLOY_BUSY\n";exit(2);}
+   if(!preg_match("/^[a-f0-9]{64}$/D",$expected)||!hash_equals($expected,hash_file("sha256",$stage."/bundle.tar.gz"))){echo "HP_CHECKSUM_FAILED\n";exit(2);}
+   try{
+    if(!mkdir($stage."/unpacked",0700))throw new RuntimeException("stage");
+    $archive=new PharData($stage."/bundle.tar.gz");
+    $archive->extractTo($stage."/unpacked");
+    $argv=["runner.php","install",$root,$private,$stage];$argc=count($argv);
+    require $stage."/unpacked/runner.php";
+   }catch(Throwable $e){echo "HP_EXTRACTION_FAILED\n";exit(2);}
+  ' "$root" "$private" "$stage" "$expected_hash"
   ;;
  rollback)
   [ -f "$stage/unpacked/runner.php" ] || exit 2
   select_php
-  "$php_cli" "$stage/unpacked/runner.php" rollback "$root" "$private" "$stage"
+  "$php_cli" -r '
+   [$script,$root,$private,$stage]=$argv;
+   $lock=fopen($private."/deploy/.lock","c");
+   if(!$lock||!flock($lock,LOCK_EX|LOCK_NB)){echo "HP_DEPLOY_BUSY\n";exit(2);}
+   $argv=["runner.php","rollback",$root,$private,$stage];$argc=count($argv);
+   require $stage."/unpacked/runner.php";
+  ' "$root" "$private" "$stage"
   ;;
  *) exit 2;;
 esac

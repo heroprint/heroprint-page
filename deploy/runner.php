@@ -8,6 +8,14 @@ function fail(string $s):never{throw new RuntimeException($s);}
 function runDump(array $config,string $file):void{
  $bin=null;
  foreach(['/usr/bin/mariadb-dump','/usr/bin/mysqldump','/usr/local/bin/mariadb-dump','/usr/local/bin/mysqldump'] as $candidate)if(is_executable($candidate)){$bin=$candidate;break;}
+ if(!$bin){
+  foreach(['mariadb-dump','mysqldump'] as $name){
+   $proc=proc_open(['sh','-c','command -v "$1"','sh',$name],[0=>['file','/dev/null','r'],1=>['pipe','w'],2=>['file','/dev/null','w']],$pipes);
+   if(!is_resource($proc))continue;
+   $candidate=trim(stream_get_contents($pipes[1]));fclose($pipes[1]);
+   if(proc_close($proc)===0&&str_starts_with($candidate,'/')&&is_executable($candidate)){$bin=$candidate;break;}
+  }
+ }
  if(!$bin)fail('DB_DUMP_UNAVAILABLE');
  $opts=dirname($file).'/.db-options';
  $escape=static function(string $value):string{
