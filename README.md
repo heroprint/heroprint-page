@@ -89,3 +89,6 @@ Shared responsive navigation, mobile bottom menu, semantic status labels and com
 
 ### Management 2.x workspace preview
 Project links now open a dedicated selected-request view, with split layout on desktop. Reporting includes actionable links. Quote sections collapse, order/payment lists use responsive rows, inbox and outbox have shared tabs. A web manifest enables standalone launch where supported; no service worker, offline customer cache or push notifications. The existing email import and outgoing message stores remain separate. Test authenticated views and all POST actions before deploying. No SQL changes.
+
+### Management UI completion pass
+Adds explicit duplicate review and non-destructive archival, combined incoming/outgoing conversation view (import timestamp for incoming), separate inline PDF preview link, quote step links, and UI smoke tests. No new SQL. Push delivery, authenticated device tests and STRATO rollout remain separate; no service worker or sensitive offline storage. Preview only until verified.
