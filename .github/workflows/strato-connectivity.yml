@@ -95,7 +95,7 @@ jobs:
           echo HP_SHELL_OK
           cd "$root"
           found=0
-          for executable in php8.4 php84 php8.3 php83 php8.2 php82 php /usr/bin/php8.4 /usr/bin/php84 /usr/bin/php8.3 /usr/bin/php83 /usr/bin/php8.2 /usr/bin/php82 /opt/RZphp84/bin/php /opt/RZphp83/bin/php /opt/RZphp82/bin/php /usr/local/bin/php8.4 /usr/local/bin/php84; do
+          for executable in /opt/RZphp84/bin/php-cli /opt/RZphp85/bin/php-cli /opt/RZphp83/bin/php-cli /opt/RZphp82/bin/php-cli /opt/RZphp86/bin/php-cli php8.4-cli php8.3-cli php8.5-cli php8.4 php84 php8.3 php83 php8.2 php82 php /usr/bin/php8.4 /usr/bin/php84 /usr/bin/php8.3 /usr/bin/php83 /usr/bin/php8.2 /usr/bin/php82 /opt/RZphp84/bin/php /opt/RZphp83/bin/php /opt/RZphp82/bin/php /usr/local/bin/php8.4 /usr/local/bin/php84; do
             command -v "$executable" >/dev/null 2>&1 || continue
             version="$("$executable" -r 'echo PHP_MAJOR_VERSION,".",PHP_MINOR_VERSION;' 2>/dev/null || true)"
             case "$version" in [0-9].[0-9]|[0-9].[0-9][0-9]) echo "HP_PHP_VERSION $version";; *) echo HP_PHP_EXEC_FAILED; continue;; esac
