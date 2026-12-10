@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+require_once __DIR__.'/web_push.php';
 function hp_portal_mail(array $config,string $to,string $subject,string $body,?string $pdf=null,string $filename='angebot.pdf',array $actions=[]):void{
  require_once __DIR__.'/../vendor/phpmailer/src/Exception.php';require_once __DIR__.'/../vendor/phpmailer/src/PHPMailer.php';require_once __DIR__.'/../vendor/phpmailer/src/SMTP.php';
  $m=new \PHPMailer\PHPMailer\PHPMailer(true);$m->isSMTP();$m->Host='smtp.strato.de';$m->Port=465;$m->SMTPSecure='ssl';$m->SMTPAuth=true;$m->Username='anfrage@heroprint.de';$m->Password=$config['smtp_password'];$m->Timeout=10;$m->CharSet='UTF-8';
@@ -28,6 +29,7 @@ function hp_order_notify(PDO $db,array $config,int $id,string $kind,bool $retry=
   $status='sent';
  }catch(Throwable $e){error_log('HEROPRINT order notification: '.get_class($e));}
  $db->prepare("UPDATE hp_orders SET $col=? WHERE id=?")->execute([$status,$id]);
+ if($status==='failed')hp_push_enqueue($db,'mail_failed','order:'.$id.':'.$kind.':'.bin2hex(random_bytes(8)),'/admin/orders.php?order='.$id);
 }
 
 function hp_mail_action_text(array $actions):string{

@@ -1,0 +1,135 @@
+name: STRATO connectivity (read-only)
+on:
+  workflow_dispatch:
+  push:
+    branches: ['feature/management-ui-2.0']
+    paths: ['.github/workflows/strato-connectivity.yml']
+permissions:
+  contents: read
+jobs:
+  sftp:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    env:
+      SFTP_HOST: ${{ secrets.STRATO_SFTP_HOST }}
+      SFTP_USER: ${{ secrets.STRATO_SFTP_USER }}
+      SSHPASS: ${{ secrets.STRATO_SFTP_PASSWORD }}
+      SFTP_PORT: ${{ secrets.STRATO_SFTP_PORT }}
+      SFTP_PATH: ${{ secrets.STRATO_SFTP_PATH }}
+      SFTP_KNOWN_HOSTS: ${{ secrets.STRATO_SFTP_KNOWN_HOSTS }}
+    steps:
+      - name: Check SFTP configuration and authenticated directory access
+        shell: bash
+        run: |
+          set -euo pipefail
+          for k in SFTP_HOST SFTP_USER SSHPASS SFTP_PORT SFTP_PATH SFTP_KNOWN_HOSTS; do
+            if [[ -z "${!k}" ]]; then echo "::error::Missing configuration: $k"; exit 1; fi
+          done
+          [[ "$SFTP_HOST" =~ ^[A-Za-z0-9.-]+$ && "$SFTP_HOST" != -* && "$SFTP_PORT" =~ ^[0-9]+$ && "$SFTP_USER" =~ ^[A-Za-z0-9_.@-]+$ && "$SFTP_USER" != -* ]] || { echo "::error::Invalid SFTP host, port or user format"; exit 1; }
+          [[ "$SFTP_PATH" =~ ^[A-Za-z0-9_./-]+$ && "$SFTP_PATH" != -* ]] || { echo "::error::Invalid SFTP directory format"; exit 1; }
+          umask 077
+          temp="$(mktemp -d)"
+          trap 'rm -rf "$temp"' EXIT
+          printf '%s\n' "$SFTP_KNOWN_HOSTS" > "$temp/known_hosts"
+          if ! command -v sshpass >/dev/null; then sudo apt-get update -qq && sudo apt-get install -y -qq sshpass; fi
+          # Batch-file mode can suppress interactive password handling in OpenSSH.
+          # Use ordinary SFTP with commands on stdin, and inspect explicit success markers.
+          args=(-oStrictHostKeyChecking=yes -oUserKnownHostsFile="$temp/known_hosts" -oGlobalKnownHostsFile=/dev/null -oConnectTimeout=12 -oNumberOfPasswordPrompts=1 -oBatchMode=no -oPubkeyAuthentication=no -oPreferredAuthentications=password,keyboard-interactive -P "$SFTP_PORT" -- "$SFTP_USER@$SFTP_HOST")
+          set +e
+          printf 'pwd\nquit\n' | sshpass -e sftp -v "${args[@]}" > "$temp/login" 2>&1
+          rc=$?
+          set -e
+          if ! grep -q 'Remote working directory:' "$temp/login"; then
+            echo "::error::SFTP login/root directory check failed (exit $rc)"
+            if grep -qi 'host key verification failed\|remote host identification has changed\|no .* host key is known' "$temp/login"; then echo "::error::Host key verification failed"
+            elif grep -qi 'Authenticated to' "$temp/login"; then echo "::error::SSH authentication succeeded; SFTP subsystem or initial directory failed"
+            elif grep -qi 'permission denied\|authentication failed' "$temp/login"; then echo "::error::SSH authentication rejected before SFTP directory access"
+            else echo "::error::Transport or authentication negotiation failed"; fi
+            python3 - "$temp/login" <<'PY'
+          import sys,re
+          for line in open(sys.argv[1],errors='replace'):
+              for pattern,label in [(r'Authentications that can continue: ([a-zA-Z0-9,-]+)','Server offered methods'),(r'Next authentication method: ([a-zA-Z0-9,-]+)','Attempted method'),(r'Authenticated to .* using "([a-zA-Z0-9,-]+)"','Accepted method')]:
+                  m=re.search(pattern,line)
+                  if m: print(label+': '+m.group(1))
+          PY
+            exit 1
+          fi
+          echo "SFTP authentication and initial directory access: OK"
+          # Read-only listing: no uploads or writes. Interactive mode may exit zero on command errors.
+          printf 'cd "%s"\npwd\nquit\n' "$SFTP_PATH" | sshpass -e sftp "${args[@]}" > "$temp/path" 2>&1 || { echo "::error::Second SFTP connection failed"; exit 1; }
+          if grep -qi 'permission denied\|no such file\|couldn.t canonicalize\|not found\|failure' "$temp/path" || ! grep -q 'Remote working directory:' "$temp/path"; then
+            echo "::error::SFTP target directory access failed after successful login"
+            exit 1
+          fi
+          actual="$(sed -n 's/^.*Remote working directory: //p' "$temp/path" | tail -n 1 | tr -d '\r')"
+          expected="${SFTP_PATH%/}"; [[ -n "$expected" ]] || expected=/
+          [[ "$actual" == "$expected" ]] || { echo "::error::Remote working directory differs from configured target"; exit 1; }
+          echo "SFTP target directory verified: OK"
+  server-runtime:
+    needs: sftp
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    env:
+      SFTP_HOST: ${{ secrets.STRATO_SFTP_HOST }}
+      SFTP_USER: ${{ secrets.STRATO_SFTP_USER }}
+      SSHPASS: ${{ secrets.STRATO_SFTP_PASSWORD }}
+      SFTP_PORT: ${{ secrets.STRATO_SFTP_PORT }}
+      SFTP_KNOWN_HOSTS: ${{ secrets.STRATO_SFTP_KNOWN_HOSTS }}
+    steps:
+      - name: Read-only SSH, PHP and local database capability check
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          temp="$(mktemp -d)"
+          trap 'rm -rf "$temp"' EXIT
+          printf '%s\n' "$SFTP_KNOWN_HOSTS" > "$temp/known_hosts"
+          if ! command -v sshpass >/dev/null; then sudo apt-get update -qq && sudo apt-get install -y -qq sshpass; fi
+          cat > "$temp/probe" <<'SH'
+          set -eu
+          root=""
+          for candidate in "$HOME/home" "$PWD/home" /home; do
+            if [ -f "$candidate/index.html" ] && [ -f "$candidate/lib/database.php" ] && [ -r "$candidate/../heroprint-private/contact-config.php" ]; then root="$candidate"; break; fi
+          done
+          [ -n "$root" ] || { echo HP_ROOT_UNAVAILABLE; exit 2; }
+          echo HP_SHELL_OK
+          cd "$root"
+          found=0
+          for executable in /opt/RZphp84/bin/php-cli /opt/RZphp85/bin/php-cli /opt/RZphp83/bin/php-cli /opt/RZphp82/bin/php-cli /opt/RZphp86/bin/php-cli php8.4-cli php8.3-cli php8.5-cli php8.4 php84 php8.3 php83 php8.2 php82 php /usr/bin/php8.4 /usr/bin/php84 /usr/bin/php8.3 /usr/bin/php83 /usr/bin/php8.2 /usr/bin/php82 /opt/RZphp84/bin/php /opt/RZphp83/bin/php /opt/RZphp82/bin/php /usr/local/bin/php8.4 /usr/local/bin/php84; do
+            command -v "$executable" >/dev/null 2>&1 || continue
+            version="$("$executable" -r 'echo PHP_MAJOR_VERSION,".",PHP_MINOR_VERSION;' 2>/dev/null || true)"
+            case "$version" in [0-9].[0-9]|[0-9].[0-9][0-9]) echo "HP_PHP_VERSION $version";; *) echo HP_PHP_EXEC_FAILED; continue;; esac
+            if ! "$executable" -r 'exit(PHP_VERSION_ID>=80200&&class_exists("PDO")&&in_array("mysql",PDO::getAvailableDrivers(),true)?0:1);' 2>/dev/null; then echo HP_PHP_DRIVER_OR_VERSION_UNAVAILABLE; continue; fi
+            set +e
+            "$executable" -r 'try{$c=require "../heroprint-private/contact-config.php";require "lib/database.php";$d=hp_db($c);if((int)$d->query("SELECT 1")->fetchColumn()!==1)exit(4);echo "HP_LOCAL_DB_OK\n";}catch(PDOException $e){$code=(string)$e->getCode();if(preg_match("/^[A-Z0-9]{2,5}$/D",$code))echo "HP_PDO_SQLSTATE ".$code."\n";exit(4);}catch(Throwable $e){echo "HP_PHP_APPLICATION_ERROR\n";exit(5);}' 2>/dev/null
+            status=$?
+            set -e
+            if [ "$status" = 0 ]; then found=1; echo HP_COMPATIBLE_PHP_FOUND; break; fi
+            echo "HP_PHP_CHECK_EXIT $status"
+          done
+          [ "$found" = 1 ] || { echo HP_LOCAL_DB_UNAVAILABLE; exit 4; }
+          if command -v mariadb-dump >/dev/null || command -v mysqldump >/dev/null; then echo HP_DUMP_OK; else echo HP_DUMP_UNAVAILABLE; fi
+          for cmd in tar sha256sum flock; do
+            if command -v "$cmd" >/dev/null; then echo "HP_TOOL_PRESENT $cmd"; else echo "HP_TOOL_MISSING $cmd"; fi
+          done
+          "$executable" -r 'exit(class_exists("PharData")&&function_exists("hash_file")&&function_exists("flock")&&function_exists("proc_open")&&extension_loaded("zlib")?0:1);' 2>/dev/null || { echo HP_DEPLOY_TOOL_UNAVAILABLE; exit 5; }
+          echo HP_PHP_DEPLOY_TOOLS_OK
+          echo HP_PROBE_OK
+          SH
+          set +e
+          sshpass -e ssh -T -oStrictHostKeyChecking=yes -oUserKnownHostsFile="$temp/known_hosts" -oGlobalKnownHostsFile=/dev/null -oConnectTimeout=12 -oNumberOfPasswordPrompts=1 -oBatchMode=no -oPubkeyAuthentication=no -oPreferredAuthentications=password,keyboard-interactive -p "$SFTP_PORT" -- "$SFTP_USER@$SFTP_HOST" sh -s < "$temp/probe" > "$temp/result" 2>&1
+          rc=$?
+          set -e
+          for marker in HP_SHELL_OK HP_LOCAL_DB_OK HP_DUMP_OK HP_DUMP_UNAVAILABLE HP_ROOT_UNAVAILABLE HP_PHP_UNAVAILABLE HP_LOCAL_DB_UNAVAILABLE HP_DEPLOY_TOOL_UNAVAILABLE HP_PROBE_OK; do
+            if grep -qx "$marker" "$temp/result"; then echo "$marker"; fi
+          done
+          grep -E '^HP_(PHP_VERSION [0-9]+\.[0-9]+|PHP_EXEC_FAILED|PHP_DRIVER_OR_VERSION_UNAVAILABLE|PDO_SQLSTATE [A-Z0-9]{2,5}|PHP_APPLICATION_ERROR|PHP_CHECK_EXIT [0-9]+|COMPATIBLE_PHP_FOUND|TOOL_PRESENT (tar|sha256sum|flock)|TOOL_MISSING (tar|sha256sum|flock)|PHP_DEPLOY_TOOLS_OK)$' "$temp/result" || true
+          if [[ "$rc" != 0 ]] || ! grep -qx HP_PROBE_OK "$temp/result"; then
+            echo "::error::SSH shell or server runtime unavailable; SFTP alone is insufficient for automated database migration"
+            exit 1
+          fi
+          if ! grep -qx HP_DUMP_OK "$temp/result"; then
+            echo "::error::Server database dump utility unavailable; automated deployment remains blocked"
+            exit 1
+          fi
+          echo "Server-side PHP, database and backup tooling: OK"

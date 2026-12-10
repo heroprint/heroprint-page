@@ -1,0 +1,85 @@
+name: STRATO production deployment
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: Deploy current main or roll back the current release
+        type: choice
+        options: [deploy, rollback]
+        required: true
+      confirmation:
+        description: Type DEPLOY or ROLLBACK to authorize production changes
+        required: true
+        type: string
+      release_id:
+        description: Current release ID for rollback (from deployment log)
+        required: false
+        type: string
+permissions:
+  contents: read
+concurrency:
+  group: heroprint-production
+  cancel-in-progress: false
+jobs:
+  quality:
+    if: github.ref == 'refs/heads/main' && inputs.action == 'deploy' && inputs.confirmation == 'DEPLOY'
+    uses: ./.github/workflows/php-checks.yml
+  production:
+    needs: quality
+    if: always() && github.ref == 'refs/heads/main' && ((inputs.action == 'deploy' && inputs.confirmation == 'DEPLOY' && needs.quality.result == 'success') || (inputs.action == 'rollback' && inputs.confirmation == 'ROLLBACK'))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    environment: production
+    env:
+      SFTP_HOST: ${{ secrets.STRATO_SFTP_HOST }}
+      SFTP_USER: ${{ secrets.STRATO_SFTP_USER }}
+      SSHPASS: ${{ secrets.STRATO_SFTP_PASSWORD }}
+      SFTP_PORT: ${{ secrets.STRATO_SFTP_PORT }}
+      SFTP_PATH: ${{ secrets.STRATO_SFTP_PATH }}
+      SFTP_KNOWN_HOSTS: ${{ secrets.STRATO_SFTP_KNOWN_HOSTS }}
+      ACTION: ${{ inputs.action }}
+      ROLLBACK_ID: ${{ inputs.release_id }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install transport tooling
+        run: |
+          if ! command -v sshpass >/dev/null; then sudo apt-get update -qq && sudo apt-get install -y -qq sshpass; fi
+      - name: Backup, migrate and deploy via verified SSH/SFTP
+        shell: bash
+        run: |
+          set -euo pipefail
+          for k in SFTP_HOST SFTP_USER SSHPASS SFTP_PORT SFTP_PATH SFTP_KNOWN_HOSTS; do
+            [[ -n "${!k}" ]] || { echo "::error::Missing configuration: $k"; exit 1; }
+          done
+          [[ "$SFTP_PATH" == /home && "$SFTP_HOST" =~ ^[A-Za-z0-9.-]+$ && "$SFTP_HOST" != -* && "$SFTP_PORT" =~ ^[0-9]+$ && "$SFTP_USER" =~ ^[A-Za-z0-9_.@-]+$ && "$SFTP_USER" != -* ]] || { echo "::error::Unexpected deployment configuration"; exit 1; }
+          umask 077
+          temp="$(mktemp -d)"
+          trap 'rm -rf "$temp"' EXIT
+          printf '%s\n' "$SFTP_KNOWN_HOSTS" > "$temp/known_hosts"
+          common=(-oStrictHostKeyChecking=yes -oUserKnownHostsFile="$temp/known_hosts" -oGlobalKnownHostsFile=/dev/null -oConnectTimeout=12 -oNumberOfPasswordPrompts=1 -oBatchMode=no -oPubkeyAuthentication=no -oPreferredAuthentications=password,keyboard-interactive)
+          remote() { sshpass -e ssh -T "${common[@]}" -p "$SFTP_PORT" -- "$SFTP_USER@$SFTP_HOST" sh -s -- "$@" < deploy/remote.sh; }
+          if [[ "$ACTION" == rollback ]]; then
+            [[ "$ROLLBACK_ID" =~ ^[0-9]+-[0-9]+-[a-f0-9]{12}$ ]] || { echo "::error::Invalid rollback ID"; exit 1; }
+            remote rollback "$ROLLBACK_ID"
+            exit
+          fi
+          id="$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT-${GITHUB_SHA:0:12}"
+          mkdir -p "$temp/bundle/webroot"
+          cp -a admin lib angebot auftrag vendor assets index.html app.js styles.css contact.php "$temp/bundle/webroot/"
+          cp deploy/runner.php install/008_web_push.sql "$temp/bundle/"
+          tar -czf "$temp/bundle.tar.gz" -C "$temp/bundle" .
+          hash="$(sha256sum "$temp/bundle.tar.gz" | cut -d ' ' -f1)"
+          remote prepare "$id" | grep -Fx HP_STAGE_READY
+          printf 'put "%s" "/heroprint-private/deploy/%s/bundle.tar.gz"\nquit\n' "$temp/bundle.tar.gz" "$id" | sshpass -e sftp "${common[@]}" -P "$SFTP_PORT" -- "$SFTP_USER@$SFTP_HOST" > "$temp/transfer" 2>&1 || { echo "::error::SFTP upload failed"; exit 1; }
+          # The remote SHA256 check also detects errors hidden by interactive SFTP exit status.
+          remote install "$id" "$hash" | tee "$temp/result"
+          grep -Fx HP_INSTALL_OK "$temp/result"
+          echo "Release ID: $id" >> "$GITHUB_STEP_SUMMARY"
+          echo "Release ID: $id"
+      - name: Public HTTPS healthcheck
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl --fail --silent --show-error --max-time 20 --retry 2 https://heroprint.de/ -o /dev/null
+          curl --fail --silent --show-error --max-time 20 --retry 2 https://heroprint.de/admin/ -o /dev/null
+          echo "Public HTTPS routes respond. Authenticated business-flow acceptance remains required."

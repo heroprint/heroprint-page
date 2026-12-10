@@ -1,5 +1,6 @@
 name: PHP checks
 on:
+  workflow_call:
   push:
     branches: ['feature/quote-management', 'feature/customer-portal', 'feature/order-processing', 'feature/reporting-dashboard']
   pull_request:
@@ -14,6 +15,10 @@ jobs:
         run: php -v
       - name: PHP lint
         run: find admin lib angebot auftrag -name '*.php' -print0 | xargs -0 -n1 php -l
+      - name: Push validation
+        run: php tests/push_test.php && php tests/admin_return_test.php && node --check admin/push-settings.js
+      - name: Admin UI checks
+        run: php tests/admin_ui_test.php
       - name: PDF smoke tests
         run: php tests/quote_pdf_test.php
       - name: Portal foundation tests
@@ -21,7 +26,7 @@ jobs:
       - name: Order portal dispatch regression
         run: php -r '$_GET["view"]="order"; unset($_SERVER["HTTPS"]); require "angebot/index.php";' | grep -Fx 'HTTPS erforderlich.'
       - name: JavaScript syntax
-        run: node --check admin/quote-editor.js && node --check app.js
+        run: node --check admin/quote-editor.js && node --check admin/admin-app.js && node --check admin/sw.js && node --check app.js && php -l contact.php && php -l deploy/runner.php && sh -n deploy/remote.sh
   mariadb-migration:
     runs-on: ubuntu-latest
     services:
@@ -47,3 +52,35 @@ jobs:
         run: php tests/migration_test.php
       - name: Duplicate request regression
         run: php tests/duplicate_request_test.php
+      - name: Push queue integration and migration 008
+        run: php tests/push_db_test.php
+
+  browser-ui:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --no-save playwright@1.58.2 axe-core@4.10.3
+      - run: npx playwright install --with-deps chromium webkit
+      - run: php -S 127.0.0.1:8080 > /tmp/hp-ui.log 2>&1 &
+      - run: node tests/browser_ui.cjs
+
+  release-package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build deployment bundle
+        run: |
+          mkdir -p release/webroot release/migrations release/docs
+          cp -a admin lib angebot auftrag vendor release/webroot/
+          cp -a index.html app.js styles.css contact.php assets release/webroot/
+          cp -a install/008_web_push.sql release/migrations/
+          cp -a RELEASE-2.0.md release/docs/
+          git rev-parse HEAD > release/docs/BUILD.txt
+          (cd release && zip -qr ../HEROPRINT-2.0.zip .)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: HEROPRINT-2.0
+          path: HEROPRINT-2.0.zip

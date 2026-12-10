@@ -83,3 +83,21 @@ The initial acceptance confirmation page displays the same status link issued fo
 Read-only dashboard at /admin/dashboard.php. No database migration after 007. Update admin/ and lib/ (retain .htaccess). Payments and refunds by booking date, invoices/cancellations by issue date, orders by acceptance date and current non-cancelled state. Live and test separated. Current portfolio is independent of date filters. Quotes without a classified portal snapshot are excluded. This is not accounting or tax reporting. CSV exports use semicolons and UTF-8 BOM; customer export is top 20, receivables export contains all current open amounts.
 
 Reporting comparison uses previous-year dates (Feb 29 maps to Feb 28). Open online offers reflect the current portal mode and test address. Payments on cancelled orders are displayed separately as a review indicator; they are not automatically refunded. The report does not reconstruct historical receivable balances or infer profit or taxable income.
+
+## Management 2.0 foundation (preview)
+Shared responsive navigation, mobile bottom menu, semantic status labels and compact request summaries. No database migration. Upload admin/ only after staging and regression checks. Existing backend and security headers unchanged. Remaining modules and PWA are follow-up phases. See design-system/MASTER.md.
+
+### Management 2.x workspace preview
+Project links now open a dedicated selected-request view, with split layout on desktop. Reporting includes actionable links. Quote sections collapse, order/payment lists use responsive rows, inbox and outbox have shared tabs. A web manifest enables standalone launch where supported; no service worker, offline customer cache or push notifications. The existing email import and outgoing message stores remain separate. Test authenticated views and all POST actions before deploying. No SQL changes.
+
+### Management UI completion pass
+Adds explicit duplicate review and non-destructive archival, combined incoming/outgoing conversation view (import timestamp for incoming), separate inline PDF preview link, quote step links, and UI smoke tests. No new SQL. Push delivery, authenticated device tests and STRATO rollout remain separate; no service worker or sensitive offline storage. Preview only until verified.
+
+### Management UI final workflow pass
+Adds order status progression (not an audit history), inline authenticated PDF preview with same-origin framing only on the PDF response, focused quote calculation sections, network-only service worker and offline message, responsive component fixture tests in Chromium and WebKit. Do not deploy tests/ or install/. Push notifications require a separately configured push delivery service and are not enabled. Browser fixtures are not authenticated end-to-end tests. No SQL changes. Deploy admin/ after CI and authenticated staging review.
+
+## Web Push (Management 2.0)
+Import install/008_web_push.sql after 007. Back up first. On PHP 8.4 with curl, openssl and mbstring, create private directory heroprint-private/push and run there: composer require 'minishlink/web-push:^9.0' guzzlehttp/guzzle. Generate VAPID keys locally with php -r 'require "vendor/autoload.php"; print_r(\Minishlink\WebPush\VAPID::createVapidKeys());' and add push_public_key / push_private_key to private contact-config.php. Never commit keys. Deploy admin/ and lib/ (retain .htaccess). Schedule CLI php /absolute/path/home/lib/push_worker.php every minute via hosting cron; never expose worker via HTTP. Optional push_poll_imap=true requires PHP IMAP and polls the existing read-only mailbox. Without it new mail is detected on manual import only. Existing queues are not backfilled. Five event types; test decisions suppressed; generic lock-screen text. Test device subscription and dispatch on staging. No Apple developer account required. The queue retries transient failures and removes expired subscriptions. No offline customer cache. Duplicate protection PR #7 is integrated: repeated submissions return before mail and push creation.
+
+## Release 2.0
+See RELEASE-2.0.md and CI artifact HEROPRINT-2.0 for deployment, backup, rollback and acceptance. The archive is an update bundle, not a clean-install website. Badge is best-effort based on visible notifications. Browser fixture performance/accessibility checks are not a full WCAG certification.
