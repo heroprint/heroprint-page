@@ -1,0 +1,42 @@
+name: STRATO Web Push dispatch
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: heroprint-push-dispatch
+  cancel-in-progress: false
+jobs:
+  dispatch:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    env:
+      SFTP_HOST: ${{ secrets.STRATO_SFTP_HOST }}
+      SFTP_USER: ${{ secrets.STRATO_SFTP_USER }}
+      SSHPASS: ${{ secrets.STRATO_SFTP_PASSWORD }}
+      SFTP_PORT: ${{ secrets.STRATO_SFTP_PORT }}
+      SFTP_PATH: ${{ secrets.STRATO_SFTP_PATH }}
+      SFTP_KNOWN_HOSTS: ${{ secrets.STRATO_SFTP_KNOWN_HOSTS }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Send queued notifications via existing SSH connection
+        shell: bash
+        run: |
+          set -euo pipefail
+          for k in SFTP_HOST SFTP_USER SSHPASS SFTP_PORT SFTP_KNOWN_HOSTS; do
+            [[ -n "${!k}" ]] || { echo "::error::Missing configuration: $k"; exit 1; }
+          done
+          [[ "$SFTP_HOST" =~ ^[A-Za-z0-9.-]+$ && "$SFTP_HOST" != -* && "$SFTP_PORT" =~ ^[0-9]+$ && "$SFTP_USER" =~ ^[A-Za-z0-9_.@-]+$ && "$SFTP_USER" != -* ]] || exit 1
+          if ! command -v sshpass >/dev/null; then sudo apt-get update -qq && sudo apt-get install -y -qq sshpass; fi
+          umask 077
+          temp="$(mktemp -d)"
+          trap 'rm -rf "$temp"' EXIT
+          printf '%s\n' "$SFTP_KNOWN_HOSTS" > "$temp/known_hosts"
+          common=(-oStrictHostKeyChecking=yes -oUserKnownHostsFile="$temp/known_hosts" -oGlobalKnownHostsFile=/dev/null -oConnectTimeout=12 -oNumberOfPasswordPrompts=1 -oBatchMode=no -oPubkeyAuthentication=no -oPreferredAuthentications=password,keyboard-interactive)
+          set +e
+          sshpass -e ssh -T "${common[@]}" -p "$SFTP_PORT" -- "$SFTP_USER@$SFTP_HOST" sh -s -- dispatch < deploy/push-dispatch.sh > "$temp/result" 2>&1
+          rc=$?
+          set -e
+          grep -E '^HP_(DEVICES [0-9]+|QUEUE_(BEFORE|AFTER) [0-9]+|PUSH_RESULT \{"sent":[0-9]+,"retry":[0-9]+,"dropped":[0-9]+\}|PUSH_RETRY_REQUIRED|PUSH_SUBSCRIPTION_EXPIRED_OR_INVALID|NO_DUE_NOTIFICATION|PUSH_ACCEPTED_BY_PROVIDER|PUSH_DISPATCH_FAILED [A-Za-z0-9_]+|ROOT_UNAVAILABLE|COMPATIBLE_PHP_UNAVAILABLE)$' "$temp/result" || true
+          [[ "$rc" == 0 ]] && grep -qx HP_PUSH_ACCEPTED_BY_PROVIDER "$temp/result" || { echo "::error::Push delivery not confirmed (exit $rc)"; exit 1; }
