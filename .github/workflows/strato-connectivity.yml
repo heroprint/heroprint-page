@@ -93,9 +93,21 @@ jobs:
           done
           [ -n "$root" ] || { echo HP_ROOT_UNAVAILABLE; exit 2; }
           echo HP_SHELL_OK
-          command -v php >/dev/null || { echo HP_PHP_UNAVAILABLE; exit 3; }
           cd "$root"
-          php -r 'try{$c=require "../heroprint-private/contact-config.php";require "lib/database.php";$d=hp_db($c);if((int)$d->query("SELECT 1")->fetchColumn()!==1)exit(4);echo "HP_LOCAL_DB_OK\n";}catch(Throwable $e){exit(4);}' 2>/dev/null || { echo HP_LOCAL_DB_UNAVAILABLE; exit 4; }
+          found=0
+          for executable in php8.4 php84 php8.3 php83 php8.2 php82 php /usr/bin/php8.4 /usr/bin/php84 /usr/bin/php8.3 /usr/bin/php83 /usr/bin/php8.2 /usr/bin/php82 /opt/RZphp84/bin/php /opt/RZphp83/bin/php /opt/RZphp82/bin/php /usr/local/bin/php8.4 /usr/local/bin/php84; do
+            command -v "$executable" >/dev/null 2>&1 || continue
+            version="$("$executable" -r 'echo PHP_MAJOR_VERSION,".",PHP_MINOR_VERSION;' 2>/dev/null || true)"
+            case "$version" in [0-9].[0-9]|[0-9].[0-9][0-9]) echo "HP_PHP_VERSION $version";; *) echo HP_PHP_EXEC_FAILED; continue;; esac
+            if ! "$executable" -r 'exit(PHP_VERSION_ID>=80200&&class_exists("PDO")&&in_array("mysql",PDO::getAvailableDrivers(),true)?0:1);' 2>/dev/null; then echo HP_PHP_DRIVER_OR_VERSION_UNAVAILABLE; continue; fi
+            set +e
+            "$executable" -r 'try{$c=require "../heroprint-private/contact-config.php";require "lib/database.php";$d=hp_db($c);if((int)$d->query("SELECT 1")->fetchColumn()!==1)exit(4);echo "HP_LOCAL_DB_OK\n";}catch(PDOException $e){$code=(string)$e->getCode();if(preg_match("/^[A-Z0-9]{2,5}$/D",$code))echo "HP_PDO_SQLSTATE ".$code."\n";exit(4);}catch(Throwable $e){echo "HP_PHP_APPLICATION_ERROR\n";exit(5);}' 2>/dev/null
+            status=$?
+            set -e
+            if [ "$status" = 0 ]; then found=1; echo HP_COMPATIBLE_PHP_FOUND; break; fi
+            echo "HP_PHP_CHECK_EXIT $status"
+          done
+          [ "$found" = 1 ] || { echo HP_LOCAL_DB_UNAVAILABLE; exit 4; }
           if command -v mariadb-dump >/dev/null || command -v mysqldump >/dev/null; then echo HP_DUMP_OK; else echo HP_DUMP_UNAVAILABLE; fi
           for cmd in tar sha256sum flock; do command -v "$cmd" >/dev/null || { echo HP_DEPLOY_TOOL_UNAVAILABLE; exit 5; }; done
           echo HP_PROBE_OK
@@ -107,6 +119,16 @@ jobs:
           for marker in HP_SHELL_OK HP_LOCAL_DB_OK HP_DUMP_OK HP_DUMP_UNAVAILABLE HP_ROOT_UNAVAILABLE HP_PHP_UNAVAILABLE HP_LOCAL_DB_UNAVAILABLE HP_DEPLOY_TOOL_UNAVAILABLE HP_PROBE_OK; do
             if grep -qx "$marker" "$temp/result"; then echo "$marker"; fi
           done
+          grep -E '^HP_(PHP_VERSION [0-9]+\.[0-9]+|PHP_EXEC_FAILED|PHP_DRIVER_OR_VERSION_UNAVAILABLE|PDO_SQLSTATE [A-Z0-9]{2,5}|PHP_APPLICATION_ERROR|PHP_CHECK_EXIT [0-9]+|COMPATIBLE_PHP_FOUND) || ! grep -qx HP_PROBE_OK "$temp/result"; then
+            echo "::error::SSH shell or server runtime unavailable; SFTP alone is insufficient for automated database migration"
+            exit 1
+          fi
+          if ! grep -qx HP_DUMP_OK "$temp/result"; then
+            echo "::error::Server database dump utility unavailable; automated deployment remains blocked"
+            exit 1
+          fi
+          echo "Server-side PHP, database and backup tooling: OK"
+ "$temp/result" || true
           if [[ "$rc" != 0 ]] || ! grep -qx HP_PROBE_OK "$temp/result"; then
             echo "::error::SSH shell or server runtime unavailable; SFTP alone is insufficient for automated database migration"
             exit 1
