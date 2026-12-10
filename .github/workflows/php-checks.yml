@@ -26,7 +26,7 @@ jobs:
       - name: Order portal dispatch regression
         run: php -r '$_GET["view"]="order"; unset($_SERVER["HTTPS"]); require "angebot/index.php";' | grep -Fx 'HTTPS erforderlich.'
       - name: JavaScript syntax
-        run: node --check admin/quote-editor.js && node --check admin/admin-app.js && node --check admin/sw.js && node --check app.js && php -l scheduler.php && php tests/scheduler_test.php && php -l contact.php && php -l deploy/runner.php && sh -n deploy/remote.sh && php -l deploy/push-setup.php && sh -n deploy/push-remote.sh
+        run: node --check admin/quote-editor.js && node --check admin/admin-app.js && node --check admin/sw.js && node --check app.js && php -l scheduler.php && php tests/scheduler_test.php && php tests/inbound_mail_test.php && php -l contact.php && php -l deploy/runner.php && sh -n deploy/remote.sh && php -l deploy/push-setup.php && sh -n deploy/push-remote.sh
   mariadb-migration:
     runs-on: ubuntu-latest
     services:
