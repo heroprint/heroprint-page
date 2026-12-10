@@ -13,7 +13,7 @@ try{
  if($action==='access'){
  $q=$db->prepare('SELECT customer_email,order_number,is_test FROM hp_orders WHERE id=?');$q->execute([$id]);$o=$q->fetch();if(!$o)throw new InvalidArgumentException('Auftrag fehlt.');
  $url=hp_order_access_issue($db,$id);
- try{hp_portal_mail($config,$o['customer_email'],($o['is_test']?'[TEST] ':'').'Auftragsstatus '.$o['order_number'],"Dein persönlicher Auftragsstatus ist 90 Tage gültig.",null,'',[['label'=>'Auftragsstatus ansehen','url'=>$url]]);$_SESSION['processing_flash']='Statuslink versendet.';}catch(Throwable $e){$_SESSION['processing_flash']='Mail fehlgeschlagen. Link erneut versenden.';}
+ try{hp_portal_mail($config,$o['customer_email'],($o['is_test']?'[TEST] ':'').'Auftragsstatus '.$o['order_number'],"Dein persönlicher Auftragsstatus ist 90 Tage gültig.",null,'',[['label'=>'Auftragsstatus ansehen','url'=>$url]]);$_SESSION['processing_flash']='Statuslink versendet.';}catch(Throwable $e){$_SESSION['processing_flash']='Mail fehlgeschlagen. Link erneut versenden.';hp_push_enqueue($db,'mail_failed','access:'.$id.':'.bin2hex(random_bytes(8)),'/admin/processing.php?order='.$id);}
  }elseif($action==='payment'){
  $amount=cents(p('amount'));if(p('direction')==='refund')$amount=-$amount;
  hp_payment_book($db,$id,$amount,p('method'),p('reference'),p('date'),p('booking_key'));

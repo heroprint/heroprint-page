@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+require_once __DIR__.'/web_push.php';
 function hp_payment_balance(PDO $db,int $id):array{
  $q=$db->prepare('SELECT o.total_cents,COALESCE((SELECT SUM(p.amount_cents) FROM hp_payments p WHERE p.order_id=o.id),0) paid FROM hp_orders o WHERE o.id=?');$q->execute([$id]);$r=$q->fetch();if(!$r)throw new InvalidArgumentException('Auftrag fehlt.');
  $total=(int)$r['total_cents'];$paid=(int)$r['paid'];return ['total'=>$total,'paid'=>$paid,'remaining'=>$total-$paid,'status'=>$paid>$total?'overpaid':($paid===$total?'paid':($paid>0?'partial':'open'))];
@@ -72,6 +73,7 @@ function hp_processing_mail(PDO $db,array $config,int $id,string $kind):void{
  $status='sent';
  }catch(Throwable $e){error_log('HEROPRINT processing mail: '.get_class($e));}
  $db->prepare("UPDATE $table SET $col=? WHERE $key=?")->execute([$status,$id]);
+ if($status==='failed')hp_push_enqueue($db,'mail_failed','processing:'.$kind.':'.$id.':'.bin2hex(random_bytes(8)),'/admin/processing.php?order='.(int)$r['order_id']);
 }
 
 function hp_order_access_issue(PDO $db,int $id):string{

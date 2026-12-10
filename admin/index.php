@@ -12,8 +12,10 @@ session_name('HEROPRINTADMIN');
 ini_set('session.use_strict_mode','1');
 session_set_cookie_params(['lifetime'=>0,'path'=>'/admin/','secure'=>true,'httponly'=>true,'samesite'=>'Strict']);
 session_start();
+require_once __DIR__.'/components/return-path.php';
 if (isset($_SESSION['last']) && time()-$_SESSION['last']>1800) { $_SESSION=[]; session_regenerate_id(true); }
 $_SESSION['csrf'] ??= bin2hex(random_bytes(32));
+$next=hp_admin_return_path($_GET['next']??($_SERVER['REQUEST_URI']??''));
 function h(string|int|float|null $v): string { return htmlspecialchars((string)$v,ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8'); }
 function post(string $k): string { return is_string($_POST[$k]??null)?trim($_POST[$k]):''; }
 function go(): never { header('Location: ./',true,303); exit; }
@@ -38,7 +40,7 @@ try {
             $password=post('password');
             if($attempts<=5 && strlen($password)<=1024 && password_verify($password,$config['admin_password_hash']) && hash_equals($config['admin_username'],post('username'))){
                 session_regenerate_id(true); $_SESSION=['auth'=>true,'last'=>time(),'csrf'=>bin2hex(random_bytes(32))];
-                $db->prepare('DELETE FROM login_attempts WHERE bucket=?')->execute([$bucket]); go();
+                $db->prepare('DELETE FROM login_attempts WHERE bucket=?')->execute([$bucket]); header('Location: '.hp_admin_return_path(post('next')),true,303);exit;
             }
             $error=$attempts>5?'Zu viele Anmeldeversuche. Bitte später erneut versuchen.':'Anmeldung fehlgeschlagen.';
         } elseif(!empty($_SESSION['auth'])){
@@ -105,7 +107,7 @@ function linkq(array $changes): string {return '?'.h(http_build_query(array_merg
 <!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>HEROPRINT Management</title><link rel="stylesheet" href="admin.css?v=2.2"><link rel="manifest" href="manifest.webmanifest"><meta name="theme-color" content="#090e17"><meta name="apple-mobile-web-app-capable" content="yes"><script defer src="admin-app.js?v=2.2"></script></head><body><main>
 <header><div><strong class="brand">HEROPRINT</strong><small>PROJECT MANAGEMENT · 2.0</small></div><?php if($auth): ?><form method="post"><?=token()?><button name="action" value="logout">Abmelden</button></form><?php endif; ?></header>
 <?php if(!$auth): ?>
-<section class="login panel"><h1>Administration</h1><p>Geschützter Zugang zur Anfrageverwaltung.</p><?php if($error): ?><p class="error"><?=h($error)?></p><?php endif; ?><form method="post"><?=token()?><label>Benutzername<input name="username" autocomplete="username" required></label><label>Passwort<input type="password" name="password" autocomplete="current-password" required></label><button class="primary" name="action" value="login">Anmelden</button></form></section>
+<section class="login panel"><h1>Administration</h1><p>Geschützter Zugang zur Anfrageverwaltung.</p><?php if($error): ?><p class="error"><?=h($error)?></p><?php endif; ?><form method="post"><?=token()?><input type="hidden" name="next" value="<?=h($next)?>"><label>Benutzername<input name="username" autocomplete="username" required></label><label>Passwort<input type="password" name="password" autocomplete="current-password" required></label><button class="primary" name="action" value="login">Anmelden</button></form></section>
 <?php else: ?>
 <?php require_once __DIR__.'/components/navigation.php'; hp_admin_nav('requests'); ?>
 <h1>Projektanfragen</h1><div class="stats request-stats"><?php foreach(['total'=>'Anfragen gesamt','fresh'=>'Neu','production'=>'In Produktion','done'=>'Abgeschlossen'] as $k=>$label): ?><div class="panel"><b><?=h($stats[$k])?></b><small><?=h($label)?></small></div><?php endforeach; ?></div>
