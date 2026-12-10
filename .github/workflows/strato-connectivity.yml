@@ -31,18 +31,40 @@ jobs:
           temp="$(mktemp -d)"
           trap 'rm -rf "$temp"' EXIT
           printf '%s\n' "$SFTP_KNOWN_HOSTS" > "$temp/known_hosts"
-          printf 'cd "%s"\npwd\nquit\n' "$SFTP_PATH" > "$temp/commands"
           if ! command -v sshpass >/dev/null; then sudo apt-get update -qq && sudo apt-get install -y -qq sshpass; fi
-          if sshpass -e sftp -b "$temp/commands" -oBatchMode=no -oStrictHostKeyChecking=yes -oUserKnownHostsFile="$temp/known_hosts" -oGlobalKnownHostsFile=/dev/null -oConnectTimeout=12 -oNumberOfPasswordPrompts=1 -oPubkeyAuthentication=no -P "$SFTP_PORT" -- "$SFTP_USER@$SFTP_HOST" > "$temp/result" 2>&1; then
-            echo "SFTP authentication, host verification and target directory access: OK"
-          else
-            if grep -qi 'host key verification failed\|remote host identification has changed\|no .* host key is known' "$temp/result"; then echo "::error::SSH host key verification failed"
-            elif grep -qi 'permission denied\|authentication failed' "$temp/result"; then echo "::error::SFTP authentication or permission denied"
-            elif grep -qi 'no such file\|couldn.t canonicalize\|not found' "$temp/result"; then echo "::error::SFTP target directory unavailable"
-            elif grep -qi 'timed out\|connection refused\|could not resolve\|network is unreachable' "$temp/result"; then echo "::error::SFTP network connection failed"
-            else echo "::error::SFTP connection or directory check failed"; fi
+          # Batch-file mode can suppress interactive password handling in OpenSSH.
+          # Use ordinary SFTP with commands on stdin, and inspect explicit success markers.
+          args=(-oStrictHostKeyChecking=yes -oUserKnownHostsFile="$temp/known_hosts" -oGlobalKnownHostsFile=/dev/null -oConnectTimeout=12 -oNumberOfPasswordPrompts=1 -oBatchMode=no -oPubkeyAuthentication=no -oPreferredAuthentications=password,keyboard-interactive -P "$SFTP_PORT" -- "$SFTP_USER@$SFTP_HOST")
+          set +e
+          printf 'pwd\nquit\n' | sshpass -e sftp -v "${args[@]}" > "$temp/login" 2>&1
+          rc=$?
+          set -e
+          if ! grep -q 'Remote working directory:' "$temp/login"; then
+            echo "::error::SFTP login/root directory check failed (exit $rc)"
+            if grep -qi 'host key verification failed\|remote host identification has changed\|no .* host key is known' "$temp/login"; then echo "::error::Host key verification failed"
+            elif grep -qi 'Authenticated to' "$temp/login"; then echo "::error::SSH authentication succeeded; SFTP subsystem or initial directory failed"
+            elif grep -qi 'permission denied\|authentication failed' "$temp/login"; then echo "::error::SSH authentication rejected before SFTP directory access"
+            else echo "::error::Transport or authentication negotiation failed"; fi
+            python3 - "$temp/login" <<'PY'
+          import sys,re
+          for line in open(sys.argv[1],errors='replace'):
+              for pattern,label in [(r'Authentications that can continue: ([a-zA-Z0-9,-]+)','Server offered methods'),(r'Next authentication method: ([a-zA-Z0-9,-]+)','Attempted method'),(r'Authenticated to .* using "([a-zA-Z0-9,-]+)"','Accepted method')]:
+                  m=re.search(pattern,line)
+                  if m: print(label+': '+m.group(1))
+          PY
             exit 1
           fi
+          echo "SFTP authentication and initial directory access: OK"
+          # Read-only listing: no uploads or writes. Interactive mode may exit zero on command errors.
+          printf 'cd "%s"\npwd\nquit\n' "$SFTP_PATH" | sshpass -e sftp "${args[@]}" > "$temp/path" 2>&1 || { echo "::error::Second SFTP connection failed"; exit 1; }
+          if grep -qi 'permission denied\|no such file\|couldn.t canonicalize\|not found\|failure' "$temp/path" || ! grep -q 'Remote working directory:' "$temp/path"; then
+            echo "::error::SFTP target directory access failed after successful login"
+            exit 1
+          fi
+          actual="$(sed -n 's/^.*Remote working directory: //p' "$temp/path" | tail -n 1 | tr -d '\r')"
+          expected="${SFTP_PATH%/}"; [[ -n "$expected" ]] || expected=/
+          [[ "$actual" == "$expected" ]] || { echo "::error::Remote working directory differs from configured target"; exit 1; }
+          echo "SFTP target directory verified: OK"
   database:
     runs-on: ubuntu-24.04
     timeout-minutes: 3
