@@ -14,6 +14,8 @@ jobs:
         run: php -v
       - name: PHP lint
         run: find admin lib angebot auftrag -name '*.php' -print0 | xargs -0 -n1 php -l
+      - name: Push validation
+        run: php tests/push_test.php && node --check admin/push-settings.js
       - name: Admin UI checks
         run: php tests/admin_ui_test.php
       - name: PDF smoke tests

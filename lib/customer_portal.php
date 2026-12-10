@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+require_once __DIR__.'/web_push.php';
 // Token hashes, immutable contract snapshots and transaction-protected decisions.
 function hp_portal_token(): string { return bin2hex(random_bytes(32)); }
 function hp_portal_hash(string $token): string {
@@ -84,7 +85,7 @@ function hp_portal_decide(PDO $db,string $token,string $decision,array $shipping
   $db->prepare('INSERT INTO hp_quote_decisions(quote_id,decision) VALUES (?,?)')->execute([$row['id'],$decision]);
   $db->prepare('UPDATE hp_customer_tokens t JOIN hp_quotes q ON q.id=t.quote_id SET t.revoked_at=UTC_TIMESTAMP() WHERE q.request_id=? AND q.id<>? AND t.revoked_at IS NULL')->execute([$row['request_id'],$row['id']]);
   $db->prepare('INSERT INTO request_history(request_id,event) VALUES (?,?)')->execute([$row['request_id'],$row['quote_number'].' '.($decision==='accepted'?'angenommen: '.$number:'abgelehnt')]);
-  $db->commit();return ['decision'=>$decision,'order_number'=>$number,'order_id'=>$orderId,'created'=>true];
+  $db->commit();if(empty($row['contract']['test_mode']))hp_push_enqueue($db,$decision,(string)$row['id'],$decision==='accepted'?'/admin/orders.php?order='.$orderId:'/admin/quotes.php?quote='.$row['id']);return ['decision'=>$decision,'order_number'=>$number,'order_id'=>$orderId,'created'=>true];
  }catch(Throwable $e){if($db->inTransaction())$db->rollBack();throw $e;}
 }
 

@@ -46,7 +46,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
    $mail->Subject=$subject;$mail->isHTML(false);$mail->Body=$body."\n\nHEROPRINT · www.heroprint.de\nAnfrage: ".$request;
    $mail->send();$status='sent';
   }catch(Throwable $e){error_log('HEROPRINT outbound message failed: '.get_class($e));}
-  $db->prepare('UPDATE hp_messages SET status=? WHERE id=?')->execute([$status,$mid]);
+  $db->prepare('UPDATE hp_messages SET status=? WHERE id=?')->execute([$status,$mid]);if($status==='failed')hp_push_enqueue($db,'mail_failed','message:'.$mid,'/admin/quotes.php?view=messages&request='.rawurlencode($request));
   redirect('quotes.php?view=messages&request='.rawurlencode($request));
  }
  if(in_array($action,['send_quote','revise'],true)){
@@ -92,7 +92,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
   if($status==='sent'){
    $db->prepare("UPDATE requests SET status='Angebot erstellt' WHERE request_id=? AND status IN ('Neu','In Prüfung')")->execute([$old['request_id']]);
    $db->prepare('INSERT INTO request_history(request_id,event) VALUES (?,?)')->execute([$old['request_id'],'Angebot per SMTP angenommen: '.$old['quote_number']]);
-  }$db->commit();redirect('quotes.php?quote='.$qid);
+  }$db->commit();if($status==='failed')hp_push_enqueue($db,'mail_failed','quote:'.$attempt,'/admin/quotes.php?quote='.$qid);redirect('quotes.php?quote='.$qid);
  }
  if($action==='new'){
   $q=$db->prepare('SELECT * FROM requests WHERE request_id=? AND archived=0');$q->execute([$request]);$r=$q->fetch();if(!$r)throw new InvalidArgumentException('Anfrage fehlt.');

@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+require_once __DIR__.'/web_push.php';
 function hp_advance_create(PDO $db,int $id,array $settings):void{
  $db->beginTransaction();try{
  $q=$db->prepare('SELECT * FROM hp_orders WHERE id=? FOR UPDATE');$q->execute([$id]);$o=$q->fetch();if(!$o||$o['status']==='cancelled')throw new InvalidArgumentException('Auftrag nicht verfügbar.');
@@ -36,11 +37,11 @@ function hp_extra_mail(PDO $db,array $config,int $id,string $kind):void{
  $s=json_decode($r['snapshot'],true,512,JSON_THROW_ON_ERROR);$prefix=$r['is_test']?'[TEST] ':'';
  $body="Zahlungsanforderung (keine Rechnung) zum Auftrag ".$s['order_number']."\nOffener Betrag: ".number_format($r['amount_cents']/100,2,',','.')." EUR\nZahlungsbedingungen: ".$s['payment']."\nKontoinhaber: ".$s['bank_holder']."\nIBAN: ".$s['bank_iban']."\nBIC: ".$s['bank_bic']."\nPayPal: ".$s['paypal_email']."\nVerwendungszweck: ".$s['order_number'];
  $status='failed';try{hp_portal_mail($config,$r['customer_email'],$prefix.'Zahlungsanforderung '.$s['order_number'],$body);$status='sent';}catch(Throwable $e){error_log('HEROPRINT advance mail failed');}
- $db->prepare('UPDATE hp_payment_requests SET mail_status=? WHERE order_id=?')->execute([$status,$id]);
+ $db->prepare('UPDATE hp_payment_requests SET mail_status=? WHERE order_id=?')->execute([$status,$id]);if($status==='failed')hp_push_enqueue($db,'mail_failed','advance:'.$id.':'.bin2hex(random_bytes(8)),'/admin/processing.php?order='.$id);
  }elseif($kind==='cancellation'){
  $q=$db->prepare("SELECT c.*,o.customer_email,o.is_test,i.invoice_number FROM hp_invoice_cancellations c JOIN hp_invoices i ON i.id=c.invoice_id JOIN hp_orders o ON o.id=i.order_id WHERE o.id=?");$q->execute([$id]);$r=$q->fetch();if(!$r)throw new InvalidArgumentException('Storno fehlt.');
  $q=$db->prepare("UPDATE hp_invoice_cancellations SET mail_status='sending' WHERE id=? AND mail_status IN ('pending','failed')");$q->execute([$r['id']]);if(!$q->rowCount())return;
  $status='failed';try{hp_portal_mail($config,$r['customer_email'],($r['is_test']?'[TEST] ':'').'Stornorechnung '.$r['cancellation_number'],'Anbei die vollständige Stornorechnung zu '.$r['invoice_number'].'.',$r['pdf_snapshot'],$r['cancellation_number'].'.pdf');$status='sent';}catch(Throwable $e){error_log('HEROPRINT cancellation mail failed');}
- $db->prepare('UPDATE hp_invoice_cancellations SET mail_status=? WHERE id=?')->execute([$status,$r['id']]);
+ $db->prepare('UPDATE hp_invoice_cancellations SET mail_status=? WHERE id=?')->execute([$status,$r['id']]);if($status==='failed')hp_push_enqueue($db,'mail_failed','cancel:'.$id.':'.bin2hex(random_bytes(8)),'/admin/processing.php?order='.$id);
  }else throw new InvalidArgumentException('Mailtyp ungültig.');
 }
