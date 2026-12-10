@@ -1,0 +1,66 @@
+name: STRATO Web Push setup
+on:
+  workflow_dispatch:
+    inputs:
+      confirmation:
+        description: Type SETUP-PUSH to authorize private configuration and cron changes
+        required: true
+        type: string
+permissions:
+  contents: read
+concurrency:
+  group: heroprint-production
+  cancel-in-progress: false
+jobs:
+  setup:
+    if: github.ref == 'refs/heads/main' && inputs.confirmation == 'SETUP-PUSH'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment: production
+    env:
+      SFTP_HOST: ${{ secrets.STRATO_SFTP_HOST }}
+      SFTP_USER: ${{ secrets.STRATO_SFTP_USER }}
+      SSHPASS: ${{ secrets.STRATO_SFTP_PASSWORD }}
+      SFTP_PORT: ${{ secrets.STRATO_SFTP_PORT }}
+      SFTP_PATH: ${{ secrets.STRATO_SFTP_PATH }}
+      SFTP_KNOWN_HOSTS: ${{ secrets.STRATO_SFTP_KNOWN_HOSTS }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          extensions: curl, openssl, mbstring, pdo_mysql
+          tools: composer:v2
+          coverage: none
+      - name: Validate and build private push dependencies
+        run: |
+          php -l deploy/push-setup.php
+          sh -n deploy/push-remote.sh
+          mkdir -p "$RUNNER_TEMP/hp-push-bundle/push"
+          cp deploy/push-composer.json "$RUNNER_TEMP/hp-push-bundle/push/composer.json"
+          composer --working-dir="$RUNNER_TEMP/hp-push-bundle/push" install --no-dev --prefer-dist --no-interaction --no-progress --no-scripts --no-plugins
+          composer --working-dir="$RUNNER_TEMP/hp-push-bundle/push" audit --no-dev
+          cp deploy/push-setup.php "$RUNNER_TEMP/hp-push-bundle/setup.php"
+          tar -czf "$RUNNER_TEMP/hp-push-bundle.tar.gz" -C "$RUNNER_TEMP/hp-push-bundle" push setup.php
+      - name: Configure push privately on STRATO
+        shell: bash
+        run: |
+          set -euo pipefail
+          for k in SFTP_HOST SFTP_USER SSHPASS SFTP_PORT SFTP_PATH SFTP_KNOWN_HOSTS; do
+            [[ -n "${!k}" ]] || { echo "::error::Missing configuration: $k"; exit 1; }
+          done
+          [[ "$SFTP_PATH" == /home && "$SFTP_HOST" =~ ^[A-Za-z0-9.-]+$ && "$SFTP_HOST" != -* && "$SFTP_PORT" =~ ^[0-9]+$ && "$SFTP_USER" =~ ^[A-Za-z0-9_.@-]+$ && "$SFTP_USER" != -* ]] || exit 1
+          if ! command -v sshpass >/dev/null; then sudo apt-get update -qq && sudo apt-get install -y -qq sshpass; fi
+          umask 077
+          temp="$(mktemp -d)"
+          trap 'rm -rf "$temp"' EXIT
+          printf '%s\n' "$SFTP_KNOWN_HOSTS" > "$temp/known_hosts"
+          common=(-oStrictHostKeyChecking=yes -oUserKnownHostsFile="$temp/known_hosts" -oGlobalKnownHostsFile=/dev/null -oConnectTimeout=12 -oNumberOfPasswordPrompts=1 -oBatchMode=no -oPubkeyAuthentication=no -oPreferredAuthentications=password,keyboard-interactive)
+          remote() { sshpass -e ssh -T "${common[@]}" -p "$SFTP_PORT" -- "$SFTP_USER@$SFTP_HOST" sh -s -- "$@" < deploy/push-remote.sh; }
+          id="$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          bundle="$RUNNER_TEMP/hp-push-bundle.tar.gz"
+          hash="$(sha256sum "$bundle" | cut -d ' ' -f1)"
+          remote prepare "$id" | grep -Fx HP_STAGE_READY
+          printf 'put "%s" "/heroprint-private/push-setup/%s/bundle.tar.gz"\nquit\n' "$bundle" "$id" | sshpass -e sftp "${common[@]}" -P "$SFTP_PORT" -- "$SFTP_USER@$SFTP_HOST" > "$temp/transfer" 2>&1
+          remote install "$id" "$hash" | tee "$temp/result"
+          grep -Fx HP_PUSH_SETUP_OK "$temp/result"

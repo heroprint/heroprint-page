@@ -1,0 +1,15 @@
+{
+  "name": "heroprint/private-push",
+  "require": {
+    "php": "^8.4",
+    "minishlink/web-push": "^9.0",
+    "guzzlehttp/guzzle": "^7.0"
+  },
+  "config": {
+    "allow-plugins": false,
+    "platform": {
+      "php": "8.4.0"
+    }
+  },
+  "minimum-stability": "stable"
+}
