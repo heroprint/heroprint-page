@@ -27,3 +27,35 @@ function hp_mail_status(PDO $db,string $id,string $type,string $status): void {
         $db->prepare("UPDATE requests SET $col=? WHERE request_id=?")->execute([$status,$id]);
     } catch(Throwable $e) { error_log('HEROPRINT mail status update failed'); }
 }
+
+
+function hp_request_normalize(string $value): string {
+    $value = trim(preg_replace('/\s+/u', ' ', $value) ?? $value);
+    return function_exists('mb_strtolower') ? mb_strtolower($value, 'UTF-8') : strtolower($value);
+}
+function hp_request_fingerprint(string $email, string $url, string $project): string {
+    // Preserve URL case: paths and query parameters can be case-sensitive.
+    return hash('sha256', json_encode([strtolower(trim($email)), trim($url), hp_request_normalize($project)], JSON_THROW_ON_ERROR));
+}
+function hp_store_unique(PDO $db, string $name, string $email, string $url, string $project, int $window = 600): array {
+    $window = max(1, min(86400, $window));
+    $fingerprint = hp_request_fingerprint($email, $url, $project);
+    // MySQL named lock is connection-scoped and spans the hp_store transaction.
+    $lock = hash('sha256', $db->query('SELECT DATABASE()')->fetchColumn() . ':hp-request:' . $fingerprint);
+    $q = $db->prepare('SELECT GET_LOCK(?, 10)');
+    $q->execute([$lock]);
+    if ((int)$q->fetchColumn() !== 1) throw new RuntimeException('Request lock unavailable');
+    try {
+        $q = $db->prepare('SELECT request_id,email,model_url,project,customer_mail FROM requests WHERE created_at > TIMESTAMPADD(SECOND, ?, CURRENT_TIMESTAMP) AND LOWER(email)=? ORDER BY created_at ASC, request_id ASC');
+        $q->execute([-$window, strtolower(trim($email))]);
+        foreach ($q->fetchAll() as $row) {
+            if (hash_equals($fingerprint, hp_request_fingerprint($row['email'], $row['model_url'], $row['project']))) {
+                return ['request_id'=>$row['request_id'], 'duplicate'=>true, 'confirmation_sent'=>$row['customer_mail']==='sent'];
+            }
+        }
+        return ['request_id'=>hp_store($db,$name,$email,$url,$project), 'duplicate'=>false, 'confirmation_sent'=>false];
+    } finally {
+        $q = $db->prepare('SELECT RELEASE_LOCK(?)');
+        $q->execute([$lock]);
+    }
+}

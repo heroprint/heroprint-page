@@ -87,7 +87,9 @@ try {
     require __DIR__ . '/lib/database.php';
     $db = hp_db($config);
     // Persist before attempting any email; failures never discard the request.
-    $requestId = hp_store($db, $name, $email, $url, $project);
+    $stored = hp_store_unique($db, $name, $email, $url, $project, (int)($config['duplicate_window_seconds'] ?? 600));
+    $requestId = $stored['request_id'];
+    if ($stored['duplicate']) reply(200, 'Deine identische Anfrage ist bereits angekommen. Du musst sie nicht erneut absenden.', $stored);
     $internalSent = false; $customerSent = false;
     try {
     $stage = 'mailer-library';
