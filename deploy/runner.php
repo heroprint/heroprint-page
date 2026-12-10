@@ -42,7 +42,7 @@ function copyAtomic(string $src,string $dest):void{
  try{if(!copy($src,$tmp)||!chmod($tmp,0644)||!rename($tmp,$dest))fail('COPY_FAILED');}finally{if(is_file($tmp))unlink($tmp);}
 }
 function validPath(string $p):bool{
- return (bool)preg_match('~^(?:(?:admin|lib|angebot|auftrag|vendor|assets)/[A-Za-z0-9_./-]+|index\.html|app\.js|styles\.css|contact\.php)$~D',$p)&&!in_array('..',explode('/',$p),true)&&!in_array('.',explode('/',$p),true);
+ return (bool)preg_match('~^(?:(?:admin|lib|angebot|auftrag|vendor|assets)/[A-Za-z0-9_./-]+|index\.html|app\.js|styles\.css|contact\.php|scheduler\.php)$~D',$p)&&!in_array('..',explode('/',$p),true)&&!in_array('.',explode('/',$p),true);
 }
 function safeTarget(string $root,string $p):string{
  if(!validPath($p))fail('UNSAFE_PATH');

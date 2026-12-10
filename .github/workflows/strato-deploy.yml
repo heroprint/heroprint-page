@@ -65,7 +65,7 @@ jobs:
           fi
           id="$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT-${GITHUB_SHA:0:12}"
           mkdir -p "$temp/bundle/webroot"
-          cp -a admin lib angebot auftrag vendor assets index.html app.js styles.css contact.php "$temp/bundle/webroot/"
+          cp -a admin lib angebot auftrag vendor assets index.html app.js styles.css contact.php scheduler.php "$temp/bundle/webroot/"
           cp deploy/runner.php install/008_web_push.sql "$temp/bundle/"
           tar -czf "$temp/bundle.tar.gz" -C "$temp/bundle" webroot runner.php 008_web_push.sql
           tar -tzf "$temp/bundle.tar.gz" >/dev/null
@@ -83,4 +83,6 @@ jobs:
           set -euo pipefail
           curl --fail --silent --show-error --max-time 20 --retry 2 https://heroprint.de/ -o /dev/null
           curl --fail --silent --show-error --max-time 20 --retry 2 https://heroprint.de/admin/ -o /dev/null
+          code="$(curl --silent --show-error --max-time 20 -X POST -o /dev/null -w '%{http_code}' https://heroprint.de/scheduler.php)"
+          if [[ "$ACTION" == deploy ]]; then [[ "$code" == 403 ]] || { echo "::error::Unauthenticated scheduler did not reject request"; exit 1; }; fi
           echo "Public HTTPS routes respond. Authenticated business-flow acceptance remains required."

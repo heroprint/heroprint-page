@@ -2,7 +2,7 @@ name: PHP checks
 on:
   workflow_call:
   push:
-    branches: ['feature/quote-management', 'feature/customer-portal', 'feature/order-processing', 'feature/reporting-dashboard']
+    branches: ['main', 'feature/quote-management', 'feature/customer-portal', 'feature/order-processing', 'feature/reporting-dashboard']
   pull_request:
 permissions:
   contents: read
@@ -26,7 +26,7 @@ jobs:
       - name: Order portal dispatch regression
         run: php -r '$_GET["view"]="order"; unset($_SERVER["HTTPS"]); require "angebot/index.php";' | grep -Fx 'HTTPS erforderlich.'
       - name: JavaScript syntax
-        run: node --check admin/quote-editor.js && node --check admin/admin-app.js && node --check admin/sw.js && node --check app.js && php -l contact.php && php -l deploy/runner.php && sh -n deploy/remote.sh && php -l deploy/push-setup.php && sh -n deploy/push-remote.sh
+        run: node --check admin/quote-editor.js && node --check admin/admin-app.js && node --check admin/sw.js && node --check app.js && php -l scheduler.php && php tests/scheduler_test.php && php -l contact.php && php -l deploy/runner.php && sh -n deploy/remote.sh && php -l deploy/push-setup.php && sh -n deploy/push-remote.sh
   mariadb-migration:
     runs-on: ubuntu-latest
     services:
@@ -75,7 +75,7 @@ jobs:
         run: |
           mkdir -p release/webroot release/migrations release/docs
           cp -a admin lib angebot auftrag vendor release/webroot/
-          cp -a index.html app.js styles.css contact.php assets release/webroot/
+          cp -a index.html app.js styles.css contact.php scheduler.php assets release/webroot/
           cp -a install/008_web_push.sql release/migrations/
           cp -a RELEASE-2.0.md release/docs/
           git rev-parse HEAD > release/docs/BUILD.txt
