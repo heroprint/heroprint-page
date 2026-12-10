@@ -92,3 +92,6 @@ Project links now open a dedicated selected-request view, with split layout on d
 
 ### Management UI completion pass
 Adds explicit duplicate review and non-destructive archival, combined incoming/outgoing conversation view (import timestamp for incoming), separate inline PDF preview link, quote step links, and UI smoke tests. No new SQL. Push delivery, authenticated device tests and STRATO rollout remain separate; no service worker or sensitive offline storage. Preview only until verified.
+
+### Management UI final workflow pass
+Adds order status progression (not an audit history), inline authenticated PDF preview with same-origin framing only on the PDF response, focused quote calculation sections, network-only service worker and offline message, responsive component fixture tests in Chromium and WebKit. Do not deploy tests/ or install/. Push notifications require a separately configured push delivery service and are not enabled. Browser fixtures are not authenticated end-to-end tests. No SQL changes. Deploy admin/ after CI and authenticated staging review.

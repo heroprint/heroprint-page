@@ -5,7 +5,7 @@ header('Cache-Control: no-store, private');
 header('X-Robots-Tag: noindex, nofollow');
 header('X-Content-Type-Options: nosniff');
 header('X-Frame-Options: DENY');
-header("Content-Security-Policy: default-src 'none'; style-src 'self'; manifest-src 'self'; img-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'");
+header("Content-Security-Policy: default-src 'none'; style-src 'self'; manifest-src 'self'; img-src 'self'; script-src 'self'; worker-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'");
 header('Referrer-Policy: no-referrer');
 if (empty($_SERVER['HTTPS']) || $_SERVER['HTTPS']==='off') { http_response_code(403); exit('HTTPS erforderlich.'); }
 session_name('HEROPRINTADMIN');
@@ -102,7 +102,7 @@ try {
 function token(): string {return '<input type="hidden" name="csrf" value="'.h($_SESSION['csrf']).'">';}
 function linkq(array $changes): string {return '?'.h(http_build_query(array_merge($_GET,$changes)));}
 ?>
-<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>HEROPRINT Management</title><link rel="stylesheet" href="admin.css?v=2.1"><link rel="manifest" href="manifest.webmanifest"><meta name="theme-color" content="#090e17"><meta name="apple-mobile-web-app-capable" content="yes"></head><body><main>
+<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>HEROPRINT Management</title><link rel="stylesheet" href="admin.css?v=2.2"><link rel="manifest" href="manifest.webmanifest"><meta name="theme-color" content="#090e17"><meta name="apple-mobile-web-app-capable" content="yes"><script defer src="admin-app.js?v=2.2"></script></head><body><main>
 <header><div><strong class="brand">HEROPRINT</strong><small>PROJECT MANAGEMENT · 2.0</small></div><?php if($auth): ?><form method="post"><?=token()?><button name="action" value="logout">Abmelden</button></form><?php endif; ?></header>
 <?php if(!$auth): ?>
 <section class="login panel"><h1>Administration</h1><p>Geschützter Zugang zur Anfrageverwaltung.</p><?php if($error): ?><p class="error"><?=h($error)?></p><?php endif; ?><form method="post"><?=token()?><label>Benutzername<input name="username" autocomplete="username" required></label><label>Passwort<input type="password" name="password" autocomplete="current-password" required></label><button class="primary" name="action" value="login">Anmelden</button></form></section>
