@@ -19,6 +19,13 @@ jobs:
         run: php tests/push_test.php && php tests/admin_return_test.php && node --check admin/push-settings.js
       - name: Admin UI checks
         run: php tests/admin_ui_test.php
+      - name: QA build and PHP lint
+        run: |
+          python3 deploy/build-qa.py /tmp/hp-qa-build
+          find /tmp/hp-qa-build/admin /tmp/hp-qa-build/lib -name '*.php' -print0 | xargs -0 -n1 php -l
+          php -l deploy/qa-install.php
+          sh -n deploy/qa-remote.sh
+          node --check deploy/qa-preview.js
       - name: PDF smoke tests
         run: php tests/quote_pdf_test.php
       - name: Portal foundation tests
@@ -56,6 +63,8 @@ jobs:
         run: php tests/push_db_test.php
       - name: Workflow migration 009 and contact integration
         run: php tests/workflow_db_test.php && php tests/mobile_workflow_test.php
+      - name: Isolated QA provisioning integration
+        run: bash tests/qa_provision_test.sh
 
   browser-ui:
     runs-on: ubuntu-24.04
