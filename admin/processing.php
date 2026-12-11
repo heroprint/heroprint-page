@@ -17,7 +17,7 @@ try{
  elseif($action==='advance')hp_advance_create($db,$id,$settings);
  elseif($action==='cancel_invoice')hp_cancel_invoice($db,$id,p('reason'));
  elseif($action==='extra_mail')hp_extra_mail($db,$config,$id,p('kind'));
- elseif($action==='shipment'){hp_shipment_book($db,$id,p('carrier'),p('tracking'));if(p('notify')==='1')hp_processing_mail($db,$config,$id,'shipment');}
+ elseif($action==='shipment'){hp_shipment_book($db,$id,p('carrier'),p('tracking'));$db->prepare("INSERT INTO hp_workflow(request_id,delivery_method,handover,production) SELECT request_id,'shipping','shipped','ready' FROM hp_orders WHERE id=? ON DUPLICATE KEY UPDATE delivery_method='shipping',handover='shipped',production='ready'")->execute([$id]);if(p('notify')==='1')hp_processing_mail($db,$config,$id,'shipment');}
  elseif($action==='mail'){ $kind=p('kind');$target=$id;if($kind==='payment'){$target=(int)p('payment_id');$q=$db->prepare('SELECT 1 FROM hp_payments WHERE id=? AND order_id=?');$q->execute([$target,$id]);if(!$q->fetchColumn())throw new InvalidArgumentException('Zahlung fehlt.');}hp_processing_mail($db,$config,$target,$kind);}
  else throw new InvalidArgumentException('Aktion ungültig.');
  hp_workspace_return($db,'processing.php?order='.$id,'order',$id);
