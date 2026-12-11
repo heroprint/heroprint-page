@@ -12,3 +12,5 @@ Fifth increment: private VirusTotal adapter, bounded scheduler polling, integrit
 Sixth increment: conditional public contact upload, independent private scanner verification gate, browser and server limits, 1 GiB application storage cap, no public download endpoint. Duplicate requests do not create more file records. Production activation remains blocked until provider verification and privacy review.
 
 Seventh increment: email attachment parsing and quarantine for newly imported assigned messages, gated by explicit private scanner and email processing authorization; up to one newly imported message per sync, three attachments and 8 MiB each. Other attachments remain in mailbox. Public upload partial failure warning, private deployment backup copy with hash verification, workspace navigation improvements. Still requires end-to-end testing and provider validation; backup restoration not tested.
+
+Release gate: MariaDB manual order to pickup, cash, invoice and completion integration scenario; no merge until this passes. Live VirusTotal, restore test and production acceptance outstanding.

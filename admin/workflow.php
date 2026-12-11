@@ -10,7 +10,7 @@ try{
  if($action==='new'){redirect('workflow.php?request='.rawurlencode(hp_workflow_manual($db,p('name'),p('email'),p('phone'),p('project'),p('channel'),p('development'))));}
  $q=$db->prepare('SELECT * FROM requests WHERE request_id=? AND archived=0');$q->execute([$id]);if(!$q->fetch())throw new InvalidArgumentException('Aktiver Vorgang fehlt.');
  if($action==='workflow'){
- $v=hp_workflow_values($_POST);$db->beginTransaction();$q=$db->prepare('SELECT handover FROM hp_workflow WHERE request_id=? FOR UPDATE');$q->execute([$id]);$v['handover']=$q->fetchColumn()?:'open';
+ $v=hp_workflow_values($_POST);$db->beginTransaction();$lockOrder=$db->prepare('SELECT id FROM hp_orders WHERE request_id=? FOR UPDATE');$lockOrder->execute([$id]);$lockOrder->fetchColumn();$q=$db->prepare('SELECT handover FROM hp_workflow WHERE request_id=? FOR UPDATE');$q->execute([$id]);$v['handover']=$q->fetchColumn()?:'open';
  $db->prepare('INSERT INTO hp_workflow(request_id,development,production,handover,delivery_method,payment_terms) VALUES (?,?,?,?,?,?) ON DUPLICATE KEY UPDATE development=VALUES(development),production=VALUES(production),handover=VALUES(handover),delivery_method=VALUES(delivery_method),payment_terms=VALUES(payment_terms)')->execute([$id,...array_values($v)]);
  $q=$db->prepare('SELECT id,status FROM hp_orders WHERE request_id=?');$q->execute([$id]);$linked=$q->fetch();
  if($linked&&in_array($linked['status'],['accepted','production'],true)&&in_array($v['production'],['printing','finishing','ready'],true)){
@@ -42,9 +42,10 @@ if($id!==''){
  $q=$db->prepare('SELECT * FROM requests WHERE request_id=?');$q->execute([$id]);$r=$q->fetch();
  if($r){
  foreach(['hp_workflow'=>'w','hp_quotes'=>'quotes','hp_orders'=>'order','hp_prototypes'=>'prototypes','hp_project_files'=>'files'] as $table=>$var){$q=$db->prepare("SELECT * FROM $table WHERE request_id=?".(in_array($var,['quotes','prototypes','files'],true)?' ORDER BY id DESC':''));$q->execute([$id]);$$var=in_array($var,['quotes','prototypes','files'],true)?$q->fetchAll():($q->fetch()?:null);}
- if($order){$q=$db->prepare('SELECT COALESCE(SUM(amount_cents),0) FROM hp_payments WHERE order_id=?');$q->execute([$order['id']]);$remaining=(int)$order['total_cents']-(int)$q->fetchColumn();$q=$db->prepare('SELECT 1 FROM hp_invoices WHERE order_id=?');$q->execute([$order['id']]);$invoice=(bool)$q->fetchColumn();}
+ if($order){$q=$db->prepare('SELECT COALESCE(SUM(amount_cents),0) FROM hp_payments WHERE order_id=?');$q->execute([$order['id']]);$remaining=(int)$order['total_cents']-(int)$q->fetchColumn();$q=$db->prepare('SELECT 1 FROM hp_invoices i WHERE i.order_id=? AND NOT EXISTS (SELECT 1 FROM hp_invoice_cancellations c WHERE c.invoice_id=i.id)');$q->execute([$order['id']]);$invoice=(bool)$q->fetchColumn();}
  }
 }
+if($id!==''&&!$r&&$error===''){http_response_code(404);exit('Vorgang nicht gefunden.');}
 $limits=hp_project_limits($db);
 ?><!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>HEROPRINT Vorgang</title><link rel="stylesheet" href="admin.css?v=2.3"><link rel="manifest" href="manifest.webmanifest"><script defer src="admin-app.js?v=2.2"></script><script defer src="quote-editor.js"></script></head><body><main><header><strong class="brand">HEROPRINT · 2.1</strong><a href="./">Vorgangsliste</a></header><?php require __DIR__.'/components/navigation.php';hp_admin_nav('requests');?>
 <?php if($error):?><p class="error" role="alert"><?=h($error)?></p><?php endif;?>

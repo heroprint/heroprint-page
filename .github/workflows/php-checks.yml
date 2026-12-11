@@ -79,10 +79,10 @@ jobs:
           cp -a admin lib angebot auftrag vendor release/webroot/
           cp -a index.html app.js styles.css contact.php scheduler.php assets release/webroot/
           cp -a install/008_web_push.sql install/009_workflow.sql release/migrations/
-          cp -a RELEASE-2.0.md release/docs/
+          cp -a RELEASE-2.0.md RELEASE-2.1.md release/docs/
           git rev-parse HEAD > release/docs/BUILD.txt
-          (cd release && zip -qr ../HEROPRINT-2.0.zip .)
+          (cd release && zip -qr ../HEROPRINT-2.1.zip .)
       - uses: actions/upload-artifact@v4
         with:
-          name: HEROPRINT-2.0
-          path: HEROPRINT-2.0.zip
+          name: HEROPRINT-2.1
+          path: HEROPRINT-2.1.zip

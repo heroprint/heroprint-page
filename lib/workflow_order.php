@@ -60,7 +60,7 @@ function hp_workflow_complete(PDO $db,string $request):void{
  $q=$db->prepare('SELECT handover FROM hp_workflow WHERE request_id=? FOR UPDATE');$q->execute([$request]);$handover=$q->fetchColumn();
  if(!in_array($handover,['collected','shipped','delivered'],true)&&$o['status']!=='shipped')throw new InvalidArgumentException('Übergabe oder Versand fehlt.');
  $balance=hp_payment_balance($db,(int)$o['id']);if($balance['remaining']!==0)throw new InvalidArgumentException('Zahlungssaldo muss ausgeglichen sein.');
- $q=$db->prepare('SELECT i.id FROM hp_invoices i LEFT JOIN hp_invoice_cancellations c ON c.invoice_id=i.id WHERE i.order_id=? AND c.id IS NULL');$q->execute([$o['id']]);if(!$q->fetchColumn())throw new InvalidArgumentException('Gültige Rechnung fehlt.');
+ $q=$db->prepare('SELECT i.id FROM hp_invoices i LEFT JOIN hp_invoice_cancellations c ON c.invoice_id=i.id WHERE i.order_id=? AND c.invoice_id IS NULL');$q->execute([$o['id']]);if(!$q->fetchColumn())throw new InvalidArgumentException('Gültige Rechnung fehlt.');
  $db->prepare("UPDATE hp_orders SET status='completed' WHERE id=?")->execute([$o['id']]);$db->prepare("UPDATE requests SET status='Abgeschlossen' WHERE request_id=?")->execute([$request]);$db->prepare("INSERT INTO request_history(request_id,event) VALUES (?,'Vorgang abgeschlossen')")->execute([$request]);$db->commit();
  }catch(Throwable $e){if($db->inTransaction())$db->rollBack();throw $e;}
 }
