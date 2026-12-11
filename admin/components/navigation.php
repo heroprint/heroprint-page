@@ -11,8 +11,7 @@ function hp_admin_nav(string $active): void {
         'customers'=>['quotes.php?view=customers','Kunden','users'],
         'messages'=>['quotes.php?view=messages','Ausgang','send'],
         'inbox'=>['inbox.php','Post','mail'],
-        'settings'=>['quotes.php?view=settings','Einstellungen','settings'],
-        'notifications'=>['notifications.php','Push','mail'],
+        'settings'=>['settings.php','Einstellungen','settings'],
     ];
     $primary=['dashboard','requests','orders','inbox'];
     $icons=[

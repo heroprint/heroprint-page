@@ -5,11 +5,7 @@ try{
  $settings=$db->query('SELECT setting_key,setting_value FROM hp_settings')->fetchAll(PDO::FETCH_KEY_PAIR);$id=(int)g('order');
  if($_SERVER['REQUEST_METHOD']==='POST'){
  csrf();$action=p('action');$id=(int)p('order');
- if($action==='settings'){
- $keys=['invoice_tax_id','bank_holder','bank_iban','bank_bic','paypal_email'];$db->beginTransaction();
- foreach($keys as $k){$v=p($k);if(strlen($v)>255||preg_match('/[\r\n]/',$v))throw new InvalidArgumentException('Eingabe ungültig.');$db->prepare('UPDATE hp_settings SET setting_value=? WHERE setting_key=?')->execute([$v,$k]);}
- $db->prepare("UPDATE hp_settings SET setting_value=? WHERE setting_key='invoice_live_enabled'")->execute([p('live')==='1'&&p('reviewed')==='1'&&p('invoice_tax_id')!==''?'1':'0']);$db->commit();redirect('processing.php');
- }
+ if($action==='settings'){http_response_code(409);exit('Bitte zentrale Einstellungen öffnen.');}
  if($action==='access'){
  $q=$db->prepare('SELECT customer_email,order_number,is_test FROM hp_orders WHERE id=?');$q->execute([$id]);$o=$q->fetch();if(!$o)throw new InvalidArgumentException('Auftrag fehlt.');
  $url=hp_order_access_issue($db,$id);
@@ -48,4 +44,4 @@ function hidden_order(int $id):string{return token().'<input type="hidden" name=
 <section class="panel" id="shipment"><h2>Versand</h2><?php if($shipment):?><p><?=h($shipment['carrier'])?> · <a href="<?=h(hp_tracking_url($shipment['carrier'],$shipment['tracking_number']))?>" target="_blank" rel="noopener noreferrer"><?=h($shipment['tracking_number'])?></a> · Mail: <?=h($shipment['notification_status'])?></p><?php if(in_array($shipment['notification_status'],['pending','failed'],true)):?><form method="post"><?=hidden_order($id)?><input type="hidden" name="kind" value="shipment"><button name="action" value="mail">Versandmail senden</button></form><?php endif;?>
 <?php else:?><form method="post"><?=hidden_order($id)?><label>Paketdienst<select name="carrier"><option>DHL</option><option>UPS</option></select></label><label>Sendungsnummer<input name="tracking" required maxlength="100"></label><label><input type="checkbox" name="notify" value="1"> Kunden über tatsächlichen Versand informieren</label><button class="primary" name="action" value="shipment">Versand bestätigen</button></form><?php endif;?></section><?php endif;?>
 <section class="panel"><h2>Auftragsübersicht</h2><?php foreach($list as $r):?><a class="entity-row" href="?order=<?=h($r['id'])?>"><span><strong><?=h($r['order_number'])?> <?=$r['is_test']?'· TEST':''?></strong><small><?=h($r['status'])?> · bezahlt <?=euro((int)$r['paid'])?></small></span><strong><?=euro((int)$r['total_cents'])?> ›</strong></a><?php endforeach;?></section>
-<details class="panel work-section"><summary>Rechnungseinstellungen</summary><form method="post"><?=token()?><?php foreach(['invoice_tax_id'=>'Steuernummer oder USt-IdNr.','bank_holder'=>'Kontoinhaber','bank_iban'=>'IBAN','bank_bic'=>'BIC','paypal_email'=>'PayPal-E-Mail'] as $k=>$label):?><label><?=h($label)?><input name="<?=h($k)?>" value="<?=h($settings[$k]??'')?>" maxlength="255"></label><?php endforeach;?><p>Bankdaten derzeit nur interne Stammdaten. Echtrechnungen erst nach Prüfung der Pflichtangaben und Korrekturprozesse freigeben.</p><label><input type="checkbox" name="live" value="1" <?=($settings['invoice_live_enabled']??'0')==='1'?'checked':''?>> Echtrechnungen freigeben</label><label><input type="checkbox" name="reviewed" value="1"> Rechnungsanforderungen geprüft</label><button name="action" value="settings">Speichern</button></form></details></main></body></html>
+</main></body></html>

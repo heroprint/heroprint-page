@@ -91,3 +91,5 @@ a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,te
 @media(max-width:650px){.order-progress{grid-template-columns:repeat(2,minmax(0,1fr))}.order-progress li{flex-direction:row;align-items:center;text-align:left;padding:8px}.quote-items{font-size:13px}.quote-items td,.quote-items th{padding:6px}.quote-items button{font-size:13px;padding:6px}.pdf-panel iframe{height:55vh}.request-actions{flex-wrap:wrap}.request-actions>a{flex:1 1 140px}}
 
 .conversation-panel{margin:1rem 0;padding-top:1rem;border-top:1px solid var(--border,#26384b);min-width:0}.conversation-panel .conversation-message{margin:.65rem 0;padding:.85rem;overflow-wrap:anywhere;min-width:0}.conversation-panel summary{cursor:pointer}.conversation-panel summary strong,.conversation-panel summary small{display:block}.conversation-panel .project{white-space:pre-wrap;overflow-wrap:anywhere;max-height:24rem;overflow:auto}.conversation-panel .incoming{border-left:3px solid #22d3ee}.conversation-panel .outgoing{border-left:3px solid #64748b}
+
+.settings-tabs{flex-wrap:wrap;margin:1rem 0}.settings-tabs a{white-space:normal;overflow-wrap:anywhere}
