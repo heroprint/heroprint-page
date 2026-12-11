@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 try{
- require __DIR__.'/bootstrap.php';require dirname(__DIR__).'/lib/order_processing.php';require dirname(__DIR__).'/lib/order_mail.php';require dirname(__DIR__).'/lib/quote_pdf.php';require dirname(__DIR__).'/lib/billing_extra.php';
+ require __DIR__.'/bootstrap.php';require __DIR__.'/components/workspace-return.php';require dirname(__DIR__).'/lib/order_processing.php';require dirname(__DIR__).'/lib/order_mail.php';require dirname(__DIR__).'/lib/quote_pdf.php';require dirname(__DIR__).'/lib/billing_extra.php';
  $settings=$db->query('SELECT setting_key,setting_value FROM hp_settings')->fetchAll(PDO::FETCH_KEY_PAIR);$id=(int)g('order');
  if($_SERVER['REQUEST_METHOD']==='POST'){
  csrf();$action=p('action');$id=(int)p('order');
@@ -20,7 +20,7 @@ try{
  elseif($action==='shipment'){hp_shipment_book($db,$id,p('carrier'),p('tracking'));if(p('notify')==='1')hp_processing_mail($db,$config,$id,'shipment');}
  elseif($action==='mail'){ $kind=p('kind');$target=$id;if($kind==='payment'){$target=(int)p('payment_id');$q=$db->prepare('SELECT 1 FROM hp_payments WHERE id=? AND order_id=?');$q->execute([$target,$id]);if(!$q->fetchColumn())throw new InvalidArgumentException('Zahlung fehlt.');}hp_processing_mail($db,$config,$target,$kind);}
  else throw new InvalidArgumentException('Aktion ungültig.');
- redirect('processing.php?order='.$id);
+ hp_workspace_return($db,'processing.php?order='.$id,'order',$id);
  }
  $list=$db->query("SELECT o.id,o.order_number,o.total_cents,o.is_test,o.status,COALESCE((SELECT SUM(p.amount_cents) FROM hp_payments p WHERE p.order_id=o.id),0) paid FROM hp_orders o ORDER BY o.id DESC LIMIT 200")->fetchAll();
  $o=null;$invoice=null;$shipment=null;$payments=[];$balance=null;

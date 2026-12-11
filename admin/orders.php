@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 try{
- require __DIR__.'/bootstrap.php';require dirname(__DIR__).'/lib/customer_portal.php';require dirname(__DIR__).'/lib/order_mail.php';
+ require __DIR__.'/bootstrap.php';require __DIR__.'/components/workspace-return.php';require dirname(__DIR__).'/lib/customer_portal.php';require dirname(__DIR__).'/lib/order_mail.php';
  $settings=hp_portal_settings($db);$qid=(int)g('quote');$oid=(int)g('order');$error='';
  if($_SERVER['REQUEST_METHOD']==='POST'){
   csrf();$action=p('action');$qid=(int)p('quote');$oid=(int)p('order');
@@ -14,7 +14,7 @@ try{
     if($quote['status']!=='draft')throw new InvalidArgumentException('Bedingungen können nur im Entwurf geändert werden. Neue Version erstellen.');
     $terms=[];foreach(['delivery','payment','withdrawal'] as $k){$v=p($k);if($v===''||!preg_match('//u',$v)||mb_strlen($v)>10000)throw new InvalidArgumentException('Bitte alle Vertragsbedingungen ausfüllen.');$terms[]=$v;}
     if(p('reviewed')!=='1')throw new InvalidArgumentException('Bitte Preis und Bedingungen prüfen.');
-    $db->prepare('INSERT INTO hp_portal_terms(quote_id,delivery,payment,withdrawal) VALUES (?,?,?,?) ON DUPLICATE KEY UPDATE delivery=VALUES(delivery),payment=VALUES(payment),withdrawal=VALUES(withdrawal)')->execute([$qid,...$terms]);$db->commit();redirect('orders.php?quote='.$qid);
+    $db->prepare('INSERT INTO hp_portal_terms(quote_id,delivery,payment,withdrawal) VALUES (?,?,?,?) ON DUPLICATE KEY UPDATE delivery=VALUES(delivery),payment=VALUES(payment),withdrawal=VALUES(withdrawal)')->execute([$qid,...$terms]);$db->commit();hp_workspace_return($db,'orders.php?quote='.$qid,'quote',$qid);
    }
    if($quote['status']!=='sent'||$quote['delivery_status']!=='sent'||!$quote['pdf_snapshot'])throw new InvalidArgumentException('Nur erfolgreich versendete Angebote freigeben.');
    $settings=hp_portal_settings($db,true);if(($settings['portal_enabled']??'0')!=='1')throw new InvalidArgumentException('Portal deaktiviert.');
@@ -22,16 +22,16 @@ try{
    $subject='['.$quote['request_id'].'] Persönlicher Angebotslink '.$quote['quote_number'];$body="Dein persönliches Angebot steht bereit. Bitte wähle, ob du es annehmen oder ablehnen möchtest. Die Entscheidung wird erst auf der Angebotsseite bestätigt.\n\nViele Grüße\nHEROPRINT";$status='failed';
    try{hp_portal_mail($config,$quote['recipient_email'],$subject,$body,$quote['pdf_snapshot'],$quote['quote_number'].'.pdf',hp_quote_mail_actions($link));$status='sent';}catch(Throwable $e){error_log('HEROPRINT portal link mail failed');hp_push_enqueue($db,'mail_failed','quote-link:'.$qid.':'.bin2hex(random_bytes(8)),'/admin/quotes.php?quote='.$qid);}
    $db->prepare('INSERT INTO hp_messages(request_id,recipient,subject,body,status) VALUES (?,?,?,?,?)')->execute([$quote['request_id'],$quote['recipient_email'],$subject,'Persönlicher Angebotslink (aus Sicherheitsgründen nicht gespeichert).',$status]);
-   $_SESSION['order_flash']=$status==='sent'?'Angebotslink versendet.':'Versand fehlgeschlagen. Link erneut versenden.';redirect('orders.php?quote='.$qid);
+   $_SESSION['order_flash']=$status==='sent'?'Angebotslink versendet.':'Versand fehlgeschlagen. Link erneut versenden.';hp_workspace_return($db,'orders.php?quote='.$qid,'quote',$qid);
   }
   if($action==='retry'){
    $kind=p('kind');if(!in_array($kind,['internal','customer'],true))throw new InvalidArgumentException('Ungültiger Mailtyp.');
-   $q=$db->prepare('SELECT internal_mail,customer_mail FROM hp_orders WHERE id=?');$q->execute([$oid]);$o=$q->fetch();if(!$o)throw new InvalidArgumentException('Auftrag fehlt.');hp_order_notify($db,$config,$oid,$kind,$o[$kind.'_mail']==='failed');redirect('orders.php?order='.$oid);
+   $q=$db->prepare('SELECT internal_mail,customer_mail FROM hp_orders WHERE id=?');$q->execute([$oid]);$o=$q->fetch();if(!$o)throw new InvalidArgumentException('Auftrag fehlt.');hp_order_notify($db,$config,$oid,$kind,$o[$kind.'_mail']==='failed');hp_workspace_return($db,'orders.php?order='.$oid,'order',$oid);
   }
   if($action==='order_status'){
    $status=p('status');$map=['accepted'=>'Angebot angenommen','production'=>'In Produktion','shipped'=>'Versendet','completed'=>'Abgeschlossen','cancelled'=>'Storniert'];if(!isset($map[$status]))throw new InvalidArgumentException('Status ungültig.');
    $db->beginTransaction();$q=$db->prepare('SELECT request_id FROM hp_orders WHERE id=? FOR UPDATE');$q->execute([$oid]);$request=$q->fetchColumn();if(!$request)throw new InvalidArgumentException('Auftrag fehlt.');
-   $q=$db->prepare('SELECT 1 FROM hp_invoice_cancellations c JOIN hp_invoices i ON i.id=c.invoice_id WHERE i.order_id=?');$q->execute([$oid]);if($q->fetchColumn()&&$status!=='cancelled')throw new InvalidArgumentException('Stornierter Rechnungsauftrag kann nicht reaktiviert werden.');$db->prepare('UPDATE hp_orders SET status=? WHERE id=?')->execute([$status,$oid]);$db->prepare('UPDATE requests SET status=? WHERE request_id=?')->execute([$map[$status],$request]);$db->prepare('INSERT INTO request_history(request_id,event) VALUES (?,?)')->execute([$request,'Auftragsstatus: '.$map[$status]]);$db->commit();redirect('orders.php?order='.$oid);
+   $q=$db->prepare('SELECT 1 FROM hp_invoice_cancellations c JOIN hp_invoices i ON i.id=c.invoice_id WHERE i.order_id=?');$q->execute([$oid]);if($q->fetchColumn()&&$status!=='cancelled')throw new InvalidArgumentException('Stornierter Rechnungsauftrag kann nicht reaktiviert werden.');$db->prepare('UPDATE hp_orders SET status=? WHERE id=?')->execute([$status,$oid]);$db->prepare('UPDATE requests SET status=? WHERE request_id=?')->execute([$map[$status],$request]);$db->prepare('INSERT INTO request_history(request_id,event) VALUES (?,?)')->execute([$request,'Auftragsstatus: '.$map[$status]]);$db->commit();hp_workspace_return($db,'orders.php?order='.$oid,'order',$oid);
   }
   throw new InvalidArgumentException('Unbekannte Aktion.');
  }

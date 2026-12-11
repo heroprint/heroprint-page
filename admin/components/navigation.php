@@ -4,7 +4,7 @@ declare(strict_types=1);
 function hp_admin_nav(string $active): void {
     $items = [
         'dashboard'=>['dashboard.php','Home','dashboard'],
-        'requests'=>['./','Anfragen','inbox'],
+        'requests'=>['./','Vorgänge','inbox'],
         'quotes'=>['quotes.php','Angebote','file'],
         'orders'=>['orders.php','Aufträge','package'],
         'processing'=>['processing.php','Abwicklung','wallet'],
