@@ -12,3 +12,8 @@ ALTER TABLE hp_project_files ADD COLUMN IF NOT EXISTS scan_after DATETIME NULL;
 ALTER TABLE hp_project_files ADD COLUMN IF NOT EXISTS scanned_at DATETIME NULL;
 
 INSERT IGNORE INTO hp_settings VALUES ('public_upload_enabled','0');
+
+ALTER TABLE hp_project_files ADD COLUMN IF NOT EXISTS inbound_mail_id BIGINT UNSIGNED NULL;
+ALTER TABLE hp_project_files ADD COLUMN IF NOT EXISTS inbound_section VARCHAR(80) NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS idx_hp_file_mail_part ON hp_project_files(inbound_mail_id,inbound_section);
+INSERT IGNORE INTO hp_settings VALUES ('email_attachment_enabled','0');

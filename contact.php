@@ -102,7 +102,7 @@ try {
     // Persist before attempting any email; failures never discard the request.
     $stored = hp_store_unique($db, $name, $email, $url, $project, (int)($config['duplicate_window_seconds'] ?? 600),$phone);
     $requestId = $stored['request_id'];
-    if ($stored['duplicate']) reply(200, 'Deine identische Anfrage ist bereits angekommen. Du musst sie nicht erneut absenden.', $stored);
+    if ($stored['duplicate']) reply(200, 'Deine identische Anfrage ist bereits angekommen. Du musst sie nicht erneut absenden.', $stored+['attachment_error'=>(bool)$hasFiles]);
     $uploadError=false;
     if($hasFiles){try{hp_project_upload($db,$requestId,$_FILES['files'],true,true);}catch(Throwable $e){$uploadError=true;}}
     $internalSent = false; $customerSent = false;
@@ -181,7 +181,7 @@ HTML;
         $confirmation->send(); $customerSent=true;
     } catch(Throwable $e) { error_log('HEROPRINT customer mail failed: ' . get_class($e)); }
     hp_mail_status($db,$requestId,'customer',$customerSent?'sent':'failed');
-    reply(200,'Anfrage gespeichert.',['request_id'=>$requestId,'confirmation_sent'=>$customerSent]);
+    reply(200,'Anfrage gespeichert.',['request_id'=>$requestId,'confirmation_sent'=>$customerSent,'attachment_error'=>$uploadError]);
 } catch (Throwable $e) {
     // Do not log request content, credentials, or SMTP debug output.
     error_log('HEROPRINT contact: ' . ($stage ?? 'unknown') . ' / ' . get_class($e));

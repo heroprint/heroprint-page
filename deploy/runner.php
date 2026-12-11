@@ -92,6 +92,18 @@ try{
  if(!isset($manifest['index.html'],$manifest['admin/index.php'],$manifest['lib/database.php']))fail('BUNDLE_INCOMPLETE');
  if(!is_dir($stage.'/backup')&&!mkdir($stage.'/backup',0700,true))fail('BACKUP_DIR');
  runDump($config,$stage.'/backup/database.sql');
+ // Project files are immutable, backed up privately with the database dump.
+ $uploadDir=$private.'/uploads/quarantine';
+ if(is_dir($uploadDir)){
+ if(is_link($uploadDir))fail('UPLOAD_BACKUP_UNSAFE');
+ $dest=$stage.'/backup/project-files';if(!mkdir($dest,0700,true))fail('UPLOAD_BACKUP_DIR');
+ foreach(new DirectoryIterator($uploadDir) as $entry){
+ if(!preg_match('/^[a-f0-9]{64}$/D',$entry->getFilename()))continue;
+ if(!$entry->isFile()||$entry->isLink())fail('UPLOAD_BACKUP_UNSAFE');
+ $target=$dest.'/'.$entry->getFilename();
+ if(!copy($entry->getPathname(),$target)||!chmod($target,0600)||hash_file('sha256',$entry->getPathname())!==hash_file('sha256',$target))fail('UPLOAD_BACKUP_FAILED');
+ }
+ }
  echo "HP_BACKUP_OK\n";
  file_put_contents($stage.'/files.json',json_encode($manifest,JSON_THROW_ON_ERROR));
  file_put_contents($stage.'/previous-release',trim((string)@file_get_contents($private.'/deploy/current')));
