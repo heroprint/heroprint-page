@@ -40,7 +40,9 @@ jobs:
             rollback) expected=ROLLBACK ;;
             *) echo "::error::Missing or invalid action input"; exit 1 ;;
           esac
-          [[ "$CONFIRMATION" == "$expected" ]] || { echo "::error::Confirmation must exactly match $expected"; exit 1; }
+          # Normalize only surrounding whitespace and case; never authorize an empty or different word.
+          normalized="$(printf '%s' "$CONFIRMATION" | LC_ALL=C sed 's/^[[:space:]]*//;s/[[:space:]]*$//' | tr '[:lower:]' '[:upper:]')"
+          [[ "$normalized" == "$expected" ]] || { echo "::error::Confirmation must be $expected (case insensitive). Received length: ${#CONFIRMATION}"; exit 1; }
           echo "operation=$REQUESTED_ACTION" >> "$GITHUB_OUTPUT"
           echo "Preflight accepted: $REQUESTED_ACTION"
   quality:
