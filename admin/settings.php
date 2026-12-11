@@ -2,7 +2,7 @@
 declare(strict_types=1);
 require __DIR__.'/bootstrap.php';
 require_once dirname(__DIR__).'/lib/customer_portal.php';
-$sections=['company'=>'Unternehmen & Preise','portal'=>'Kundenportal','billing'=>'Rechnung & Zahlung','push'=>'Push & Scheduler'];
+$sections=['company'=>'Unternehmen & Preise','portal'=>'Kundenportal','billing'=>'Rechnung & Zahlung','push'=>'Push & Scheduler','files'=>'Dateien & Sicherheit'];
 $section=g('section');if(!isset($sections[$section]))$section='company';
 if($section==='push')redirect('notifications.php');
 $error='';
@@ -36,6 +36,9 @@ try{
  $db->prepare("UPDATE hp_settings SET setting_value=? WHERE setting_key='invoice_live_enabled'")->execute([p('live')==='1'&&p('reviewed')==='1'&&p('invoice_tax_id')!==''?'1':'0']);$db->commit();redirect('settings.php?section=billing&saved=1');
  }
 
+ if($action==='file_settings'){
+ $db->beginTransaction();foreach(['upload_max_mb'=>100,'upload_max_files'=>10,'upload_total_mb'=>250] as $k=>$max){$v=filter_var(p($k),FILTER_VALIDATE_INT,['options'=>['min_range'=>1,'max_range'=>$max]]);if(!$v)throw new InvalidArgumentException('Upload-Grenze ungültig.');$db->prepare('UPDATE hp_settings SET setting_value=? WHERE setting_key=?')->execute([$v,$k]);}$db->commit();redirect('settings.php?section=files&saved=1');
+ }
  throw new InvalidArgumentException('Unbekannte Einstellung.');
  }
 }catch(Throwable $e){if($db->inTransaction())$db->rollBack();$error=$e instanceof InvalidArgumentException?$e->getMessage():'Einstellungen konnten nicht geladen oder gespeichert werden.';http_response_code($e instanceof InvalidArgumentException?400:503);}
@@ -46,4 +49,4 @@ try{
 
 <?php elseif($section==='portal'):?><section class="panel"><h2>Kundenportal</h2><p>Standardmäßig deaktiviert. Im Testmodus genügen Unternehmensdaten und die eigene Testadresse. Vor dem echten Kundenbetrieb müssen die rechtlichen Informationen und die Angebotsbedingungen geprüft sein.</p><form method="post"><?=token()?><label>Datenschutzerklärung (HTTPS)<input type="url" name="privacy" value="<?=h($settings['portal_privacy_url']??'')?>"></label><label>Vertragsinformationen / Anbieterinformationen (HTTPS)<input type="url" name="legal" value="<?=h($settings['portal_legal_url']??'')?>"></label><label>Eigene Test-E-Mail (im Testmodus einziger erlaubter Empfänger)<input type="email" name="test_email" value="<?=h($settings['portal_test_email']??'')?>"></label><label><input type="checkbox" name="live" value="1" <?=($settings['portal_live']??'0')==='1'?'checked':''?>> Echtbetrieb für alle Kunden freigeben</label><label><input type="checkbox" name="reviewed" value="1"> Rechtsinformationen und Unternehmensdaten für Echtbetrieb geprüft.</label><label><input type="checkbox" name="enabled" value="1" <?=($settings['portal_enabled']??'0')==='1'?'checked':''?>> Kundenportal aktivieren</label><button class="primary" name="action" value="portal_settings">Speichern</button></form></section>
 <?php elseif($section==='billing'):?><section class="panel"><h2>Rechnung und Zahlungsdaten</h2><form method="post"><?=token()?><?php foreach(['invoice_tax_id'=>'Steuernummer oder USt-IdNr.','bank_holder'=>'Kontoinhaber','bank_iban'=>'IBAN','bank_bic'=>'BIC','paypal_email'=>'PayPal-E-Mail'] as $k=>$label):?><label><?=h($label)?><input name="<?=h($k)?>" value="<?=h($settings[$k]??'')?>" maxlength="255"></label><?php endforeach;?><p>Bankdaten derzeit nur interne Stammdaten. Echtrechnungen erst nach Prüfung der Pflichtangaben und Korrekturprozesse freigeben.</p><label><input type="checkbox" name="live" value="1" <?=($settings['invoice_live_enabled']??'0')==='1'?'checked':''?>> Echtrechnungen freigeben</label><label><input type="checkbox" name="reviewed" value="1"> Rechnungsanforderungen geprüft</label><button name="action" value="invoice_settings">Speichern</button></form></section>
-<?php endif;endif;?></main></body></html>
+<?php elseif($section==='files'):?><section class="panel"><h2>Dateien &amp; Sicherheit</h2><form method="post"><?=token()?><?php foreach(['upload_max_mb'=>['MB je Datei',100,50],'upload_max_files'=>['Dateien pro Vorgang',10,5],'upload_total_mb'=>['MB pro Vorgang',250,100]] as $k=>[$label,$max,$default]):?><label><?=h($label)?><input type="number" name="<?=h($k)?>" min="1" max="<?=h($max)?>" value="<?=h($settings[$k]??$default)?>" required></label><?php endforeach;?><button name="action" value="file_settings">Speichern</button></form><p>PHP upload_max_filesize: <?=h(ini_get('upload_max_filesize'))?> · post_max_size: <?=h(ini_get('post_max_size'))?></p><p>VirusTotal Private Scanning: nicht freigegeben. Dateien bleiben in Quarantäne; öffentliche Uploads deaktiviert.</p></section><?php endif;endif;?></main></body></html>

@@ -66,8 +66,8 @@ jobs:
           id="$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT-${GITHUB_SHA:0:12}"
           mkdir -p "$temp/bundle/webroot"
           cp -a admin lib angebot auftrag vendor assets index.html app.js styles.css contact.php scheduler.php "$temp/bundle/webroot/"
-          cp deploy/runner.php install/008_web_push.sql "$temp/bundle/"
-          tar -czf "$temp/bundle.tar.gz" -C "$temp/bundle" webroot runner.php 008_web_push.sql
+          cp deploy/runner.php install/008_web_push.sql install/009_workflow.sql "$temp/bundle/"
+          tar -czf "$temp/bundle.tar.gz" -C "$temp/bundle" webroot runner.php 008_web_push.sql 009_workflow.sql
           tar -tzf "$temp/bundle.tar.gz" >/dev/null
           hash="$(sha256sum "$temp/bundle.tar.gz" | cut -d ' ' -f1)"
           remote prepare "$id" | grep -Fx HP_STAGE_READY
