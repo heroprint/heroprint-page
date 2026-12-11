@@ -55,7 +55,7 @@ jobs:
       - name: Push queue integration and migration 008
         run: php tests/push_db_test.php
       - name: Workflow migration 009 and contact integration
-        run: php tests/workflow_db_test.php
+        run: php tests/workflow_db_test.php && php tests/mobile_workflow_test.php
 
   browser-ui:
     runs-on: ubuntu-24.04
@@ -78,11 +78,11 @@ jobs:
           mkdir -p release/webroot release/migrations release/docs
           cp -a admin lib angebot auftrag vendor release/webroot/
           cp -a index.html app.js styles.css contact.php scheduler.php assets release/webroot/
-          cp -a install/008_web_push.sql install/009_workflow.sql release/migrations/
-          cp -a RELEASE-2.0.md RELEASE-2.1.md release/docs/
+          cp -a install/008_web_push.sql install/009_workflow.sql install/010_mobile_workflow.sql release/migrations/
+          cp -a RELEASE-2.0.md RELEASE-2.1.md RELEASE-2.2.md release/docs/
           git rev-parse HEAD > release/docs/BUILD.txt
-          (cd release && zip -qr ../HEROPRINT-2.1.zip .)
+          (cd release && zip -qr ../HEROPRINT-2.2.zip .)
       - uses: actions/upload-artifact@v4
         with:
-          name: HEROPRINT-2.1
-          path: HEROPRINT-2.1.zip
+          name: HEROPRINT-2.2
+          path: HEROPRINT-2.2.zip

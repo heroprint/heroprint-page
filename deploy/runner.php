@@ -120,7 +120,11 @@ try{
  $q=$db->prepare('SELECT checksum FROM hp_schema_migrations WHERE version=?');$q->execute(['009']);$applied=$q->fetchColumn();
  if($applied!==false&&$applied!==$hash)fail('MIGRATION_CHECKSUM_MISMATCH');
  if($applied===false){foreach(explode(';',$sql) as $statement)if(trim($statement)!=='')$db->exec($statement);$db->prepare('INSERT INTO hp_schema_migrations(version,checksum) VALUES (?,?)')->execute(['009',$hash]);}
- foreach(['hp_workflow','hp_prototypes','hp_project_files'] as $table)$db->query('SELECT 1 FROM '.$table.' LIMIT 0'); 
+ $sql=file_get_contents($stage.'/unpacked/010_mobile_workflow.sql');$hash=hash('sha256',$sql);
+ $q=$db->prepare('SELECT checksum FROM hp_schema_migrations WHERE version=?');$q->execute(['010']);$applied=$q->fetchColumn();
+ if($applied!==false&&$applied!==$hash)fail('MIGRATION_CHECKSUM_MISMATCH');
+ if($applied===false){foreach(explode(';',$sql) as $statement)if(trim($statement)!=='')$db->exec($statement);$db->prepare('INSERT INTO hp_schema_migrations(version,checksum) VALUES (?,?)')->execute(['010',$hash]);}
+ foreach(['hp_client_accounts','hp_workflow','hp_prototypes','hp_project_files'] as $table)$db->query('SELECT 1 FROM '.$table.' LIMIT 0'); 
  foreach(['hp_push_devices','hp_push_queue'] as $table)$db->query('SELECT 1 FROM '.$table.' LIMIT 0');
  echo "HP_MIGRATION_OK\n";
  try{

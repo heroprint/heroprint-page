@@ -19,6 +19,11 @@ function hp_store(PDO $db, string $name, string $email, string $url, string $pro
         $id=sprintf('HP-%04d-%04d',$year,(int)$q->fetchColumn());
         $q=$db->prepare('INSERT INTO requests (request_id,name,email,model_url,project) VALUES (?,?,?,?,?)');
         $q->execute([$id,$name,$email,$url,$project]);
+        // Migration 010 is additive; deployment runner uses the previous installed database library.
+        require_once __DIR__.'/client_accounts.php';
+        if($db->query("SHOW TABLES LIKE 'hp_client_accounts'")->fetchColumn()){
+        $cid=hp_client_website($db,$name,$email,$phone);
+        $db->prepare('UPDATE requests SET client_id=? WHERE request_id=?')->execute([$cid,$id]);}
         if($phone!=='')$db->prepare('UPDATE requests SET phone=? WHERE request_id=?')->execute([$phone,$id]);
         $db->commit(); hp_push_enqueue($db,'request',$id,'/admin/index.php?request='.rawurlencode($id)); return $id;
     } catch (Throwable $e) { if($db->inTransaction()) $db->rollBack(); throw $e; }
