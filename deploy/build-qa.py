@@ -24,7 +24,6 @@ for path in ("admin/bootstrap.php","admin/index.php"):
     edit(path,"X-Frame-Options: DENY","X-Frame-Options: SAMEORIGIN")
     edit(path,"frame-ancestors 'none'","frame-ancestors 'self'")
     edit(path,"$db=hp_db($config);","$db=hp_qa_db($config);",1)
-    edit(path,"<body><main","<body><main",1)
 # A QA marker and an exact database check are mandatory on every connection.
 p=dst/"lib/database.php"
 p.write_text(p.read_text()+"""
@@ -43,6 +42,9 @@ edit("admin/quotes.php","$mail->send();","/* QA: simulated SMTP; no network */",
 edit("lib/order_mail.php"," require_once __DIR__.'/../vendor/phpmailer/src/Exception.php';"," return; // QA: simulated mail; no network\n require_once __DIR__.'/../vendor/phpmailer/src/Exception.php';",1)
 edit("lib/web_push.php"," $titles=hp_push_events();"," return; // QA: no push queue\n $titles=hp_push_events();",1)
 edit("lib/customer_portal.php","($settings['portal_live']??'0')!=='1'","true")
+edit("lib/inbound_mail.php","function hp_inbound_sync(PDO $db,array $config):int{","function hp_inbound_sync(PDO $db,array $config):int{\n return 0; // QA: never connect to IMAP",1)
+edit("lib/web_push.php","function hp_push_ready(array $config):bool{","function hp_push_ready(array $config):bool{\n return false;",1)
+edit("lib/file_scan.php","function hp_scan_ready(array $c):bool{","function hp_scan_ready(array $c):bool{ return false; ",1)
 # Hard block production integration routes and upload/download. No public
 # contact, scheduler, portal or order endpoint is copied.
 edit("admin/workflow.php","hp_project_upload($db,$id,$_FILES['files']??[],p('scan_notice')==='1');","throw new InvalidArgumentException('Dateiupload in QA deaktiviert.');",1)
@@ -70,6 +72,8 @@ for p in (dst/"admin").rglob("*.php"):
 p=dst/"admin/components/navigation.php"
 s=p.read_text().replace("    $items = [","    echo '<p class=\"notice\" role=\"status\">QA-SANDBOX · Nur Testdaten · Mail/Push simuliert</p><p><a href=\"preview.php\">Mobile Preview</a></p>';\n    $items = [",1)
 p.write_text(s)
+# Login redirects must allow the preview page too.
+edit("admin/components/return-path.php", "clients\\\\.php)?", "clients\\\\.php|preview\\\\.php)?",1)
 # No service worker, no external scripts, no direct access to private code.
 (dst/".htaccess").write_text("Options -Indexes\n")
 for path in ("lib","vendor"):
@@ -77,4 +81,7 @@ for path in ("lib","vendor"):
 shutil.copy(src/"deploy/qa-preview.php",dst/"admin/preview.php")
 shutil.copy(src/"deploy/qa-preview.css",dst/"admin/qa-preview.css")
 shutil.copy(src/"deploy/qa-preview.js",dst/"admin/qa-preview.js")
+# Refuse to publish if an outbound SMTP call survives in active code.
+for p in (dst/"admin").rglob("*.php"):
+    if "->send();" in p.read_text(): raise SystemExit("Unexpected QA mail path: "+str(p))
 print("QA_BUILD_OK")

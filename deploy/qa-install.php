@@ -49,12 +49,13 @@ try{
  $target=$root.'/qa';if(is_link($target))qa_fail('QA_TARGET_UNSAFE');
  // Publish only the QA subtree. Never copy into /admin or /lib.
  $new=$root.'/.qa-next-'.basename($stage);if(file_exists($new))qa_fail('QA_STAGE_EXISTS');
- if(!mkdir($new,0755))qa_fail('QA_STAGE_CREATE');
+ if(!mkdir($new,0755)||!chmod($new,0755))qa_fail('QA_STAGE_CREATE');
  $src=$stage.'/unpacked/webroot';
  foreach(new RecursiveIteratorIterator(new RecursiveDirectoryIterator($src,FilesystemIterator::SKIP_DOTS)) as $file){
   if(!$file->isFile()||$file->isLink())qa_fail('QA_BUNDLE_UNSAFE');
   $rel=substr($file->getPathname(),strlen($src)+1);$to=$new.'/'.$rel;
   if(!is_dir(dirname($to))&&!mkdir(dirname($to),0755,true))qa_fail('QA_COPY_DIR');
+  for($parent=dirname($to);$parent!==$new;$parent=dirname($parent))if(!chmod($parent,0755))qa_fail('QA_COPY_DIR_MODE');
   if(!copy($file->getPathname(),$to)||!chmod($to,0644))qa_fail('QA_COPY_FILE');
  }
  $previous=$dir.'/previous-'.basename($stage);
