@@ -73,7 +73,7 @@ p=dst/"admin/components/navigation.php"
 s=p.read_text().replace("    $items = [","    echo '<p class=\"notice\" role=\"status\">QA-SANDBOX · Nur Testdaten · Mail/Push simuliert</p><p><a href=\"preview.php\">Mobile Preview</a></p>';\n    $items = [",1)
 p.write_text(s)
 # Login redirects must allow the preview page too.
-edit("admin/components/return-path.php", "clients\\\\.php)?", "clients\\\\.php|preview\\\\.php)?",1)
+edit("admin/components/return-path.php", r"clients\.php)?", r"clients\.php|preview\.php)?",1)
 # No service worker, no external scripts, no direct access to private code.
 (dst/".htaccess").write_text("Options -Indexes\n")
 for path in ("lib","vendor"):
