@@ -6,3 +6,5 @@ Second increment: embedded quote editor, portal terms, order controls, billing, 
 Third increment: explicit manual acceptance with quote snapshot, test/live guard, address and evidence; pickup readiness and atomic optional cash collection; completion guard; production and shipment synchronization. Not yet verified by integration tests.
 
 Fourth increment: optional website phone field, transactional persistence, editable request contacts, derived Kanban lanes with search and direct workflow links, migration 009 integration tests. No production deployment.
+
+Fifth increment: private VirusTotal adapter, bounded scheduler polling, integrity-checked authenticated download, fail-closed scan classification. No live API credentials or licensed environment available; provider contract and actual response schema must be verified before activation. Direct upload maximum 32 MB. Public and email uploads remain disabled. Private uploads require separate backup coverage.
