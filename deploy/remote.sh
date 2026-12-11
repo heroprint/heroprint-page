@@ -42,7 +42,7 @@ case "$mode" in
    // STRATO exposes tar, but its PharData extraction failed. Keep the PHP lock.
    $proc=proc_open(["tar","-xzf",$stage."/bundle.tar.gz","-C",$stage."/unpacked"],[0=>["file","/dev/null","r"],1=>["file",$stage."/extract.log","w"],2=>["file",$stage."/extract-error.log","w"]],$pipes);
    if(!is_resource($proc)||proc_close($proc)!==0){echo "HP_TAR_EXTRACTION_FAILED\n";exit(2);}
-   foreach(["runner.php","008_web_push.sql","webroot/admin/index.php","webroot/lib/database.php","webroot/index.html"] as $file){
+   foreach(["runner.php","008_web_push.sql","009_workflow.sql","webroot/admin/index.php","webroot/lib/database.php","webroot/index.html"] as $file){
     if(!is_file($stage."/unpacked/".$file)){echo "HP_ARCHIVE_INCOMPLETE\n";exit(2);}
    }
    echo "HP_EXTRACTION_OK\n";

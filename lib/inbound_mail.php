@@ -83,8 +83,8 @@ function hp_inbound_sync(PDO $db,array $config):int{
   if(!$mb)throw new RuntimeException('IMAP-Verbindung fehlgeschlagen.');
   $status=imap_status($mb,'{imap.strato.de:993/imap/ssl}INBOX',SA_UIDVALIDITY);
   if(!$status||!$status->uidvalidity)throw new RuntimeException('UIDVALIDITY fehlt.');
-  $uids=imap_search($mb,'ALL',SE_UID)?:[];rsort($uids,SORT_NUMERIC);$n=0;$repaired=0;
-  $exists=$db->prepare('SELECT id,body FROM hp_inbound_mail WHERE uid_validity=? AND mailbox_uid=?');
+  $uids=imap_search($mb,'ALL',SE_UID)?:[];rsort($uids,SORT_NUMERIC);$n=0;$repaired=0;$attachmentBudget=1;require_once __DIR__.'/inbound_attachments.php';$attachments=hp_attachment_enabled($db,$config);
+  $exists=$db->prepare('SELECT id,body,request_id FROM hp_inbound_mail WHERE uid_validity=? AND mailbox_uid=?');
   $insert=$db->prepare('INSERT IGNORE INTO hp_inbound_mail(uid_validity,mailbox_uid,sender,subject,body,request_id) VALUES (?,?,?,?,?,?)');
   $repair=$db->prepare('UPDATE hp_inbound_mail SET body=? WHERE id=? AND body=?');
   foreach(array_slice($uids,0,100) as $uid){
@@ -105,6 +105,7 @@ function hp_inbound_sync(PDO $db,array $config):int{
    $body=hp_inbound_body($mb,$uid);$request=hp_inbound_match($db,$subject,$sender);
    $insert->execute([$status->uidvalidity,$uid,$sender,$subject,$body,$request]);
    $added=$insert->rowCount();$n+=$added;
+   if($added&&$attachments&&$attachmentBudget>0&&$request){$attachmentBudget--;try{$exists->execute([$status->uidvalidity,$uid]);$mail=$exists->fetch();if($mail)hp_attachment_import($db,$mb,$uid,(int)$mail['id'],$request);}catch(Throwable $e){error_log('HEROPRINT attachment import error');}}
    if($added)hp_push_enqueue($db,'message',$status->uidvalidity.':'.$uid,$request?'/admin/index.php?request='.rawurlencode($request):'/admin/inbox.php');
   }
   return $n;

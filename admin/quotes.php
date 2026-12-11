@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 try{
-require __DIR__.'/bootstrap.php';
+require __DIR__.'/bootstrap.php';require __DIR__.'/components/workspace-return.php';
 require dirname(__DIR__).'/lib/quote_pdf.php';
 require dirname(__DIR__).'/lib/customer_portal.php';
 require_once dirname(__DIR__).'/lib/order_mail.php';
@@ -37,7 +37,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
    $mail->send();$status='sent';
   }catch(Throwable $e){error_log('HEROPRINT outbound message failed: '.get_class($e));}
   $db->prepare('UPDATE hp_messages SET status=? WHERE id=?')->execute([$status,$mid]);if($status==='failed')hp_push_enqueue($db,'mail_failed','message:'.$mid,'/admin/quotes.php?view=messages&request='.rawurlencode($request));
-  redirect('quotes.php?view=messages&request='.rawurlencode($request));
+  hp_workspace_return($db,'quotes.php?view=messages&request='.rawurlencode($request),'request',$request);
  }
  if(in_array($action,['send_quote','revise'],true)){
   $db->beginTransaction();$q=$db->prepare('SELECT * FROM hp_quotes WHERE id=? FOR UPDATE');$q->execute([$qid]);$old=$q->fetch();if(!$old)throw new InvalidArgumentException('Angebot fehlt.');
@@ -48,7 +48,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
    $until=(new DateTimeImmutable('today',new DateTimeZone('Europe/Berlin')))->modify('+'.max(1,min(365,(int)$settings['valid_days'])).' days')->format('Y-m-d');
    $db->prepare('INSERT INTO hp_quotes(request_id,version,parent_id,recipient_name,recipient_email,valid_until,total_cents) VALUES (?,?,?,?,?,?,?)')->execute([$old['request_id'],$old['version']+1,$qid,$old['recipient_name'],$old['recipient_email'],$until,$old['total_cents']]);$new=(int)$db->lastInsertId();
    $db->prepare('UPDATE hp_quotes SET quote_number=? WHERE id=?')->execute([sprintf('ANG-%s-%04d',(new DateTimeImmutable('now',new DateTimeZone('Europe/Berlin')))->format('Y'),$new),$new]);
-   $db->prepare('INSERT INTO hp_quote_items(quote_id,label,quantity,grams,print_minutes,material_cents_kg,print_cents_hour,unit_cents,total_cents) SELECT ?,label,quantity,grams,print_minutes,material_cents_kg,print_cents_hour,unit_cents,total_cents FROM hp_quote_items WHERE quote_id=?')->execute([$new,$qid]);$db->commit();redirect('quotes.php?quote='.$new);
+   $db->prepare('INSERT INTO hp_quote_items(quote_id,label,quantity,grams,print_minutes,material_cents_kg,print_cents_hour,unit_cents,total_cents) SELECT ?,label,quantity,grams,print_minutes,material_cents_kg,print_cents_hour,unit_cents,total_cents FROM hp_quote_items WHERE quote_id=?')->execute([$new,$qid]);$db->commit();hp_workspace_return($db,'quotes.php?quote='.$new,'quote',$new);
   }
   $q=$db->prepare('SELECT 1 FROM hp_quote_decisions WHERE quote_id=?');$q->execute([$qid]);if($q->fetchColumn())throw new InvalidArgumentException('Angebot bereits entschieden.');
   if(!filter_var($old['recipient_email'],FILTER_VALIDATE_EMAIL))throw new InvalidArgumentException('Empfänger ungültig.');
@@ -82,18 +82,18 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
   if($status==='sent'){
    $db->prepare("UPDATE requests SET status='Angebot erstellt' WHERE request_id=? AND status IN ('Neu','In Prüfung')")->execute([$old['request_id']]);
    $db->prepare('INSERT INTO request_history(request_id,event) VALUES (?,?)')->execute([$old['request_id'],'Angebot per SMTP angenommen: '.$old['quote_number']]);
-  }$db->commit();if($status==='failed')hp_push_enqueue($db,'mail_failed','quote:'.$attempt,'/admin/quotes.php?quote='.$qid);redirect('quotes.php?quote='.$qid);
+  }$db->commit();if($status==='failed')hp_push_enqueue($db,'mail_failed','quote:'.$attempt,'/admin/quotes.php?quote='.$qid);hp_workspace_return($db,'quotes.php?quote='.$qid,'quote',$qid);
  }
  if($action==='new'){
   $q=$db->prepare('SELECT * FROM requests WHERE request_id=? AND archived=0');$q->execute([$request]);$r=$q->fetch();if(!$r)throw new InvalidArgumentException('Anfrage fehlt.');
   $until=(new DateTimeImmutable('today',new DateTimeZone('Europe/Berlin')))->modify('+'.max(1,min(365,(int)$settings['valid_days'])).' days')->format('Y-m-d');
   $db->beginTransaction();$db->prepare('INSERT INTO hp_quotes(request_id,recipient_name,recipient_email,valid_until) VALUES (?,?,?,?)')->execute([$request,$r['name'],$r['email'],$until]);$qid=(int)$db->lastInsertId();
-  $number=sprintf('ANG-%s-%04d',(new DateTimeImmutable('now',new DateTimeZone('Europe/Berlin')))->format('Y'),$qid);$db->prepare('UPDATE hp_quotes SET quote_number=? WHERE id=?')->execute([$number,$qid]);$db->commit();redirect('quotes.php?quote='.$qid);
+  $number=sprintf('ANG-%s-%04d',(new DateTimeImmutable('now',new DateTimeZone('Europe/Berlin')))->format('Y'),$qid);$db->prepare('UPDATE hp_quotes SET quote_number=? WHERE id=?')->execute([$number,$qid]);$db->commit();hp_workspace_return($db,'quotes.php?quote='.$qid,'quote',$qid);
  }
  if($action==='quote_details'){
   $date=p('valid_until');$d=DateTimeImmutable::createFromFormat('!Y-m-d',$date,new DateTimeZone('Europe/Berlin'));
   if(!$d||$d->format('Y-m-d')!==$date||$date<(new DateTimeImmutable('today',new DateTimeZone('Europe/Berlin')))->format('Y-m-d'))throw new InvalidArgumentException('Gültigkeitsdatum ungültig.');
-  $db->prepare("UPDATE hp_quotes SET valid_until=? WHERE id=? AND status='draft'")->execute([$date,$qid]);redirect('quotes.php?quote='.$qid);
+  $db->prepare("UPDATE hp_quotes SET valid_until=? WHERE id=? AND status='draft'")->execute([$date,$qid]);hp_workspace_return($db,'quotes.php?quote='.$qid,'quote',$qid);
  }
  if(in_array($action,['add','remove'],true)){
   $db->beginTransaction();$q=$db->prepare("SELECT * FROM hp_quotes WHERE id=? AND status='draft' FOR UPDATE");$q->execute([$qid]);$quote=$q->fetch();if(!$quote)throw new InvalidArgumentException('Nur Entwürfe sind bearbeitbar.');
@@ -120,7 +120,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
   }
   $q=$db->prepare('SELECT COALESCE(SUM(total_cents),0) FROM hp_quote_items WHERE quote_id=?');$q->execute([$qid]);$total=(int)$q->fetchColumn();
   if($total<0||$total>999999999)throw new InvalidArgumentException('Gesamtsumme außerhalb des erlaubten Bereichs. Bitte Rabatt oder Positionen prüfen.');
-  $db->prepare('UPDATE hp_quotes SET total_cents=? WHERE id=?')->execute([$total,$qid]);$db->prepare('DELETE FROM hp_portal_terms WHERE quote_id=?')->execute([$qid]);$db->commit();redirect('quotes.php?quote='.$qid);
+  $db->prepare('UPDATE hp_quotes SET total_cents=? WHERE id=?')->execute([$total,$qid]);$db->prepare('DELETE FROM hp_portal_terms WHERE quote_id=?')->execute([$qid]);$db->commit();hp_workspace_return($db,'quotes.php?quote='.$qid,'quote',$qid);
  }
  throw new InvalidArgumentException('Unbekannte Aktion.');
 }

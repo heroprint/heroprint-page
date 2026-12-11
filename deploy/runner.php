@@ -92,6 +92,18 @@ try{
  if(!isset($manifest['index.html'],$manifest['admin/index.php'],$manifest['lib/database.php']))fail('BUNDLE_INCOMPLETE');
  if(!is_dir($stage.'/backup')&&!mkdir($stage.'/backup',0700,true))fail('BACKUP_DIR');
  runDump($config,$stage.'/backup/database.sql');
+ // Project files are immutable, backed up privately with the database dump.
+ $uploadDir=$private.'/uploads/quarantine';
+ if(is_dir($uploadDir)){
+ if(is_link($uploadDir))fail('UPLOAD_BACKUP_UNSAFE');
+ $dest=$stage.'/backup/project-files';if(!mkdir($dest,0700,true))fail('UPLOAD_BACKUP_DIR');
+ foreach(new DirectoryIterator($uploadDir) as $entry){
+ if(!preg_match('/^[a-f0-9]{64}$/D',$entry->getFilename()))continue;
+ if(!$entry->isFile()||$entry->isLink())fail('UPLOAD_BACKUP_UNSAFE');
+ $target=$dest.'/'.$entry->getFilename();
+ if(!copy($entry->getPathname(),$target)||!chmod($target,0600)||hash_file('sha256',$entry->getPathname())!==hash_file('sha256',$target))fail('UPLOAD_BACKUP_FAILED');
+ }
+ }
  echo "HP_BACKUP_OK\n";
  file_put_contents($stage.'/files.json',json_encode($manifest,JSON_THROW_ON_ERROR));
  file_put_contents($stage.'/previous-release',trim((string)@file_get_contents($private.'/deploy/current')));
@@ -104,6 +116,11 @@ try{
   foreach(explode(';',$sql) as $statement)if(trim($statement)!=='')$db->exec($statement);
   $db->prepare('INSERT INTO hp_schema_migrations(version,checksum) VALUES (?,?)')->execute(['008',$hash]);
  }
+ $sql=file_get_contents($stage.'/unpacked/009_workflow.sql');$hash=hash('sha256',$sql);
+ $q=$db->prepare('SELECT checksum FROM hp_schema_migrations WHERE version=?');$q->execute(['009']);$applied=$q->fetchColumn();
+ if($applied!==false&&$applied!==$hash)fail('MIGRATION_CHECKSUM_MISMATCH');
+ if($applied===false){foreach(explode(';',$sql) as $statement)if(trim($statement)!=='')$db->exec($statement);$db->prepare('INSERT INTO hp_schema_migrations(version,checksum) VALUES (?,?)')->execute(['009',$hash]);}
+ foreach(['hp_workflow','hp_prototypes','hp_project_files'] as $table)$db->query('SELECT 1 FROM '.$table.' LIMIT 0'); 
  foreach(['hp_push_devices','hp_push_queue'] as $table)$db->query('SELECT 1 FROM '.$table.' LIMIT 0');
  echo "HP_MIGRATION_OK\n";
  try{

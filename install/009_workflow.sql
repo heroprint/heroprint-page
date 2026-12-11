@@ -1,0 +1,19 @@
+
+ALTER TABLE requests ADD COLUMN IF NOT EXISTS phone VARCHAR(80) NOT NULL DEFAULT '';
+ALTER TABLE requests ADD COLUMN IF NOT EXISTS contact_channel VARCHAR(24) NOT NULL DEFAULT 'website';
+CREATE TABLE IF NOT EXISTS hp_workflow (request_id VARCHAR(32) PRIMARY KEY, development VARCHAR(24) NOT NULL DEFAULT 'none', production VARCHAR(24) NOT NULL DEFAULT 'none', handover VARCHAR(24) NOT NULL DEFAULT 'open', delivery_method VARCHAR(24) NOT NULL DEFAULT 'unknown', payment_terms VARCHAR(24) NOT NULL DEFAULT 'unknown', FOREIGN KEY(request_id) REFERENCES requests(request_id) ON DELETE CASCADE) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+CREATE TABLE IF NOT EXISTS hp_prototypes (id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY, request_id VARCHAR(32) NOT NULL, label VARCHAR(100) NOT NULL, status VARCHAR(24) NOT NULL DEFAULT 'planned', notes TEXT NOT NULL, grams DECIMAL(12,3) NOT NULL DEFAULT 0, print_minutes INT UNSIGNED NOT NULL DEFAULT 0, cad_minutes INT UNSIGNED NOT NULL DEFAULT 0, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, FOREIGN KEY(request_id) REFERENCES requests(request_id) ON DELETE RESTRICT) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+CREATE TABLE IF NOT EXISTS hp_project_files (id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY, request_id VARCHAR(32) NOT NULL, original_name VARCHAR(255) NOT NULL, storage_key CHAR(64) NOT NULL UNIQUE, sha256 CHAR(64) NOT NULL, bytes BIGINT UNSIGNED NOT NULL, status VARCHAR(24) NOT NULL DEFAULT 'quarantine', created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, FOREIGN KEY(request_id) REFERENCES requests(request_id) ON DELETE RESTRICT) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+INSERT IGNORE INTO hp_settings VALUES ('upload_max_mb','50'),('upload_max_files','5'),('upload_total_mb','100');
+
+ALTER TABLE hp_project_files ADD COLUMN IF NOT EXISTS scan_id VARCHAR(250) NULL;
+ALTER TABLE hp_project_files ADD COLUMN IF NOT EXISTS scan_attempts INT UNSIGNED NOT NULL DEFAULT 0;
+ALTER TABLE hp_project_files ADD COLUMN IF NOT EXISTS scan_after DATETIME NULL;
+ALTER TABLE hp_project_files ADD COLUMN IF NOT EXISTS scanned_at DATETIME NULL;
+
+INSERT IGNORE INTO hp_settings VALUES ('public_upload_enabled','0');
+
+ALTER TABLE hp_project_files ADD COLUMN IF NOT EXISTS inbound_mail_id BIGINT UNSIGNED NULL;
+ALTER TABLE hp_project_files ADD COLUMN IF NOT EXISTS inbound_section VARCHAR(80) NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS idx_hp_file_mail_part ON hp_project_files(inbound_mail_id,inbound_section);
+INSERT IGNORE INTO hp_settings VALUES ('email_attachment_enabled','0');

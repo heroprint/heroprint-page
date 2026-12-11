@@ -39,12 +39,21 @@ function limitRequests(string $dir, string $key, int $max, int $window): void {
     } finally { if (is_resource($file)) fclose($file); }
 }
 
+if (($_SERVER['REQUEST_METHOD']??'')==='GET'&&($_GET['upload_config']??'')==='1'){
+ try{
+ $config=require dirname(__DIR__).'/heroprint-private/contact-config.php';
+ require __DIR__.'/lib/database.php';require __DIR__.'/lib/project_files.php';
+ $db=hp_db($config);$enabled=hp_public_upload_enabled($db,$config);
+ reply(200,'Upload configuration',['enabled'=>$enabled,'limits'=>$enabled?hp_public_upload_limits($db):null]);
+ }catch(Throwable $e){reply(200,'Upload configuration',['enabled'=>false]);}
+}
 if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {
     header('Allow: POST'); reply(405, 'Nur POST ist erlaubt.');
 }
-if ((int)($_SERVER['CONTENT_LENGTH'] ?? 0) > 32768) reply(413, 'Anfrage zu groß.');
+if ((int)($_SERVER['CONTENT_LENGTH'] ?? 0) > 65*1048576) reply(413, 'Anfrage zu groß.');
 if (field('website') !== '') reply(400, 'Anfrage abgelehnt.');
-$name = field('name'); $email = field('email'); $project = field('project'); $url = field('model_url'); $token = field('cf-turnstile-response');
+$name = field('name'); $email = field('email'); $project = field('project'); $url = field('model_url'); $token = field('cf-turnstile-response'); $phone=field('phone');
+if(strlen($phone)>80||!preg_match('~^[0-9+()./ -]*$~D',$phone))reply(400,'Bitte prüfe deine Telefonnummer.');
 if ($name === '' || strlen($name) > 480 || preg_match('/[\r\n\x00]/', $name) ||
     strlen($email) > 254 || !filter_var($email, FILTER_VALIDATE_EMAIL) ||
     $project === '' || strlen($project) > 20000 ||
@@ -86,10 +95,16 @@ try {
     $stage = 'database';
     require __DIR__ . '/lib/database.php';
     $db = hp_db($config);
+    require __DIR__.'/lib/project_files.php';
+    $hasFiles=isset($_FILES['files'])&&is_array($_FILES['files']['error']??null)&&array_filter($_FILES['files']['error'],static fn($e)=>$e!==UPLOAD_ERR_NO_FILE);
+    if($hasFiles&&(!hp_public_upload_enabled($db,$config)||field('scan_notice')!=='1'))reply(400,'Dateiupload derzeit nicht freigegeben oder Sicherheitshinweis fehlt.');
+    if(!$hasFiles&&(int)($_SERVER['CONTENT_LENGTH']??0)>32768)reply(413,'Anfrage zu groß.');
     // Persist before attempting any email; failures never discard the request.
-    $stored = hp_store_unique($db, $name, $email, $url, $project, (int)($config['duplicate_window_seconds'] ?? 600));
+    $stored = hp_store_unique($db, $name, $email, $url, $project, (int)($config['duplicate_window_seconds'] ?? 600),$phone);
     $requestId = $stored['request_id'];
-    if ($stored['duplicate']) reply(200, 'Deine identische Anfrage ist bereits angekommen. Du musst sie nicht erneut absenden.', $stored);
+    if ($stored['duplicate']) reply(200, 'Deine identische Anfrage ist bereits angekommen. Du musst sie nicht erneut absenden.', $stored+['attachment_error'=>(bool)$hasFiles]);
+    $uploadError=false;
+    if($hasFiles){try{hp_project_upload($db,$requestId,$_FILES['files'],true,true);}catch(Throwable $e){$uploadError=true;}}
     $internalSent = false; $customerSent = false;
     try {
     $stage = 'mailer-library';
@@ -105,7 +120,7 @@ try {
     $mail->setFrom('anfrage@heroprint.de', 'HEROPRINT Website');
     $mail->addAddress('info@heroprint.de'); $mail->addReplyTo($email, $name);
     $mail->Subject = '[' . $requestId . '] Neue Projektanfrage | HEROPRINT';
-    $mail->AltBody = "Neue Projektanfrage $requestId\n\nName: $name\nE-Mail: $email\nModell-Link: " . ($url ?: 'Nicht angegeben') . "\n\nProjektbeschreibung:\n$project";
+    $mail->AltBody = "Neue Projektanfrage $requestId\n\nName: $name\nE-Mail: $email\nTelefon: $phone\nModell-Link: " . ($url ?: 'Nicht angegeben') . "\n\nProjektbeschreibung:\n$project";
     $escape = static fn(string $value): string => htmlspecialchars($value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
     $safeName = $escape($name);
     $safeEmail = $escape($email);
@@ -166,7 +181,7 @@ HTML;
         $confirmation->send(); $customerSent=true;
     } catch(Throwable $e) { error_log('HEROPRINT customer mail failed: ' . get_class($e)); }
     hp_mail_status($db,$requestId,'customer',$customerSent?'sent':'failed');
-    reply(200,'Anfrage gespeichert.',['request_id'=>$requestId,'confirmation_sent'=>$customerSent]);
+    reply(200,'Anfrage gespeichert.',['request_id'=>$requestId,'confirmation_sent'=>$customerSent,'attachment_error'=>$uploadError]);
 } catch (Throwable $e) {
     // Do not log request content, credentials, or SMTP debug output.
     error_log('HEROPRINT contact: ' . ($stage ?? 'unknown') . ' / ' . get_class($e));

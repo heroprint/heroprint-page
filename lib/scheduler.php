@@ -62,6 +62,7 @@ function hp_scheduler_run(PDO $db,array $config,string $header):int{
      catch(Throwable $e){$state['imap']='error';error_log('HEROPRINT scheduler IMAP failed: '.get_class($e));}
     }
    }
+   if(($config['vt_private_enabled']??false)===true){try{require_once __DIR__.'/file_scan.php';$state['scan']=hp_scan_one($db,$config);}catch(Throwable $e){$state['scan']='error';}}else $state['scan']='disabled';
    $state['last_success']=time();$state['status']='ok';
    hp_scheduler_write($dir.'/state.json',json_encode($state,JSON_THROW_ON_ERROR));
    return 204;
