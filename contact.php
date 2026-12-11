@@ -44,7 +44,8 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {
 }
 if ((int)($_SERVER['CONTENT_LENGTH'] ?? 0) > 32768) reply(413, 'Anfrage zu groß.');
 if (field('website') !== '') reply(400, 'Anfrage abgelehnt.');
-$name = field('name'); $email = field('email'); $project = field('project'); $url = field('model_url'); $token = field('cf-turnstile-response');
+$name = field('name'); $email = field('email'); $project = field('project'); $url = field('model_url'); $token = field('cf-turnstile-response'); $phone=field('phone');
+if(strlen($phone)>80||!preg_match('~^[0-9+()./ -]*$~D',$phone))reply(400,'Bitte prüfe deine Telefonnummer.');
 if ($name === '' || strlen($name) > 480 || preg_match('/[\r\n\x00]/', $name) ||
     strlen($email) > 254 || !filter_var($email, FILTER_VALIDATE_EMAIL) ||
     $project === '' || strlen($project) > 20000 ||
@@ -87,7 +88,7 @@ try {
     require __DIR__ . '/lib/database.php';
     $db = hp_db($config);
     // Persist before attempting any email; failures never discard the request.
-    $stored = hp_store_unique($db, $name, $email, $url, $project, (int)($config['duplicate_window_seconds'] ?? 600));
+    $stored = hp_store_unique($db, $name, $email, $url, $project, (int)($config['duplicate_window_seconds'] ?? 600),$phone);
     $requestId = $stored['request_id'];
     if ($stored['duplicate']) reply(200, 'Deine identische Anfrage ist bereits angekommen. Du musst sie nicht erneut absenden.', $stored);
     $internalSent = false; $customerSent = false;
@@ -105,7 +106,7 @@ try {
     $mail->setFrom('anfrage@heroprint.de', 'HEROPRINT Website');
     $mail->addAddress('info@heroprint.de'); $mail->addReplyTo($email, $name);
     $mail->Subject = '[' . $requestId . '] Neue Projektanfrage | HEROPRINT';
-    $mail->AltBody = "Neue Projektanfrage $requestId\n\nName: $name\nE-Mail: $email\nModell-Link: " . ($url ?: 'Nicht angegeben') . "\n\nProjektbeschreibung:\n$project";
+    $mail->AltBody = "Neue Projektanfrage $requestId\n\nName: $name\nE-Mail: $email\nTelefon: $phone\nModell-Link: " . ($url ?: 'Nicht angegeben') . "\n\nProjektbeschreibung:\n$project";
     $escape = static fn(string $value): string => htmlspecialchars($value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
     $safeName = $escape($name);
     $safeEmail = $escape($email);

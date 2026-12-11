@@ -35,3 +35,16 @@ function hp_workflow_manual(PDO $db,string $name,string $email,string $phone,str
  $db->prepare("INSERT INTO request_history(request_id,event) VALUES (?,'Manuell angelegt')")->execute([$id]);$db->commit();return $id;
  }catch(Throwable $e){if($db->inTransaction())$db->rollBack();throw $e;}
 }
+
+function hp_workflow_lane(array $r):string{
+ if(!empty($r['archived'])||in_array($r['status'],['Storniert','Abgelehnt'],true)||($r['order_status']??'')==='cancelled')return 'closed';
+ if(($r['order_status']??'')==='completed'||$r['status']==='Abgeschlossen')return 'closed';
+ if(in_array($r['development']??'', ['cad','prototype','review','change'],true))return 'prototype';
+ if(!empty($r['order_id'])){
+ if(in_array($r['handover']??'', ['collected','shipped','delivered'],true)||($r['order_status']??'')==='shipped')return 'finance';
+ if(($r['handover']??'')==='ready'||($r['production']??'')==='ready')return 'handover';
+ return 'production';
+ }
+ if(!empty($r['quote_id']))return 'quote';
+ return 'intake';
+}

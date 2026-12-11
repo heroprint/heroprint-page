@@ -54,6 +54,8 @@ jobs:
         run: php tests/duplicate_request_test.php
       - name: Push queue integration and migration 008
         run: php tests/push_db_test.php
+      - name: Workflow migration 009 and contact integration
+        run: php tests/workflow_db_test.php
 
   browser-ui:
     runs-on: ubuntu-24.04

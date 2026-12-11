@@ -5,6 +5,7 @@ function hp_admin_nav(string $active): void {
     $items = [
         'dashboard'=>['dashboard.php','Home','dashboard'],
         'requests'=>['./','Vorgänge','inbox'],
+        'board'=>['board.php','Board','dashboard'],
         'quotes'=>['quotes.php','Angebote','file'],
         'orders'=>['orders.php','Aufträge','package'],
         'processing'=>['processing.php','Abwicklung','wallet'],
@@ -13,7 +14,7 @@ function hp_admin_nav(string $active): void {
         'inbox'=>['inbox.php','Post','mail'],
         'settings'=>['settings.php','Einstellungen','settings'],
     ];
-    $primary=['dashboard','requests','orders','inbox'];
+    $primary=['dashboard','requests','board','inbox'];
     $icons=[
         'dashboard'=>'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',
         'inbox'=>'M4 4h16l2 10v6H2v-6z M2 14h6l2 3h4l2-3h6',

@@ -8,7 +8,7 @@ function hp_db(array $c): PDO {
     $db->exec("SET time_zone = '+00:00'");
     return $db;
 }
-function hp_store(PDO $db, string $name, string $email, string $url, string $project): string {
+function hp_store(PDO $db, string $name, string $email, string $url, string $project, string $phone = ''): string {
     $year = (int)(new DateTimeImmutable('now', new DateTimeZone('Europe/Berlin')))->format('Y');
     $db->beginTransaction();
     try {
@@ -19,6 +19,7 @@ function hp_store(PDO $db, string $name, string $email, string $url, string $pro
         $id=sprintf('HP-%04d-%04d',$year,(int)$q->fetchColumn());
         $q=$db->prepare('INSERT INTO requests (request_id,name,email,model_url,project) VALUES (?,?,?,?,?)');
         $q->execute([$id,$name,$email,$url,$project]);
+        if($phone!=='')$db->prepare('UPDATE requests SET phone=? WHERE request_id=?')->execute([$phone,$id]);
         $db->commit(); hp_push_enqueue($db,'request',$id,'/admin/index.php?request='.rawurlencode($id)); return $id;
     } catch (Throwable $e) { if($db->inTransaction()) $db->rollBack(); throw $e; }
 }
@@ -38,7 +39,7 @@ function hp_request_fingerprint(string $email, string $url, string $project): st
     // Preserve URL case: paths and query parameters can be case-sensitive.
     return hash('sha256', json_encode([strtolower(trim($email)), trim($url), hp_request_normalize($project)], JSON_THROW_ON_ERROR));
 }
-function hp_store_unique(PDO $db, string $name, string $email, string $url, string $project, int $window = 600): array {
+function hp_store_unique(PDO $db, string $name, string $email, string $url, string $project, int $window = 600, string $phone = ''): array {
     $window = max(1, min(86400, $window));
     $fingerprint = hp_request_fingerprint($email, $url, $project);
     // MySQL named lock is connection-scoped and spans the hp_store transaction.
@@ -54,7 +55,7 @@ function hp_store_unique(PDO $db, string $name, string $email, string $url, stri
                 return ['request_id'=>$row['request_id'], 'duplicate'=>true, 'confirmation_sent'=>$row['customer_mail']==='sent'];
             }
         }
-        return ['request_id'=>hp_store($db,$name,$email,$url,$project), 'duplicate'=>false, 'confirmation_sent'=>false];
+        return ['request_id'=>hp_store($db,$name,$email,$url,$project,$phone), 'duplicate'=>false, 'confirmation_sent'=>false];
     } finally {
         $q = $db->prepare('SELECT RELEASE_LOCK(?)');
         $q->execute([$lock]);
