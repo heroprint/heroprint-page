@@ -1,0 +1,65 @@
+name: STRATO QA sandbox
+on:
+  workflow_dispatch:
+    inputs:
+      confirmation:
+        description: Type QA to deploy only the isolated test environment
+        required: true
+        type: string
+permissions:
+  contents: read
+concurrency:
+  group: heroprint-qa
+  cancel-in-progress: false
+jobs:
+  quality:
+    uses: ./.github/workflows/php-checks.yml
+  qa:
+    needs: quality
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    environment: production
+    env:
+      CONFIRMATION: ${{ github.event.inputs.confirmation }}
+      SFTP_HOST: ${{ secrets.STRATO_SFTP_HOST }}
+      SFTP_USER: ${{ secrets.STRATO_SFTP_USER }}
+      SSHPASS: ${{ secrets.STRATO_SFTP_PASSWORD }}
+      SFTP_PORT: ${{ secrets.STRATO_SFTP_PORT }}
+      SFTP_KNOWN_HOSTS: ${{ secrets.STRATO_SFTP_KNOWN_HOSTS }}
+      QA_DB_HOST: ${{ secrets.QA_DB_HOST }}
+      QA_DB_NAME: ${{ secrets.QA_DB_NAME }}
+      QA_DB_USER: ${{ secrets.QA_DB_USER }}
+      QA_DB_PASSWORD: ${{ secrets.QA_DB_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and deploy isolated QA
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$(printf '%s' "$CONFIRMATION" | tr '[:lower:]' '[:upper:]')" == QA ]] || { echo "QA confirmation required"; exit 1; }
+          for k in SFTP_HOST SFTP_USER SSHPASS SFTP_PORT SFTP_KNOWN_HOSTS QA_DB_HOST QA_DB_NAME QA_DB_USER QA_DB_PASSWORD; do
+            [[ -n "${!k}" ]] || { echo "::error::Missing configuration: $k"; exit 1; }
+          done
+          [[ "$SFTP_HOST" =~ ^[A-Za-z0-9.-]+$ && "$SFTP_HOST" != -* && "$SFTP_PORT" =~ ^[0-9]+$ && "$SFTP_USER" =~ ^[A-Za-z0-9_.@-]+$ && "$SFTP_USER" != -* ]] || exit 1
+          if ! command -v sshpass >/dev/null; then sudo apt-get update -qq && sudo apt-get install -y -qq sshpass; fi
+          umask 077
+          temp="$(mktemp -d)"
+          trap 'rm -rf "$temp"' EXIT
+          printf '%s\n' "$SFTP_KNOWN_HOSTS" > "$temp/known_hosts"
+          common=(-oStrictHostKeyChecking=yes -oUserKnownHostsFile="$temp/known_hosts" -oGlobalKnownHostsFile=/dev/null -oConnectTimeout=12 -oNumberOfPasswordPrompts=1 -oBatchMode=no -oPubkeyAuthentication=no -oPreferredAuthentications=password,keyboard-interactive)
+          remote() { sshpass -e ssh -T "${common[@]}" -p "$SFTP_PORT" -- "$SFTP_USER@$SFTP_HOST" sh -s -- "$@" < deploy/qa-remote.sh; }
+          id="$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT-${GITHUB_SHA:0:12}"
+          mkdir "$temp/bundle"
+          python3 deploy/build-qa.py "$temp/bundle/webroot"
+          cp -a install "$temp/bundle/"
+          cp deploy/qa-install.php "$temp/bundle/"
+          tar -czf "$temp/bundle.tar.gz" -C "$temp/bundle" webroot install qa-install.php
+          hash="$(sha256sum "$temp/bundle.tar.gz" | cut -d ' ' -f1)"
+          python3 -c 'import json,os,sys; json.dump({k:os.environ["QA_"+k.upper()] for k in ("db_host","db_name","db_user","db_password")},open(sys.argv[1],"w"))' "$temp/qa-credentials.json"
+          remote prepare "$id" | grep -Fx HP_QA_STAGE_READY
+          printf 'put "%s" "/heroprint-private/qa-deploy/%s/bundle.tar.gz"\nput "%s" "/heroprint-private/qa-deploy/%s/qa-credentials.json"\nquit\n' "$temp/bundle.tar.gz" "$id" "$temp/qa-credentials.json" "$id" | sshpass -e sftp "${common[@]}" -P "$SFTP_PORT" -- "$SFTP_USER@$SFTP_HOST" > "$temp/transfer" 2>&1
+          remote install "$id" "$hash" | tee "$temp/result"
+          grep -Fx HP_QA_INSTALL_OK "$temp/result"
+          curl --fail --silent --show-error --max-time 20 https://heroprint.de/qa/admin/ -o /dev/null
+          echo "QA URL: https://heroprint.de/qa/admin/" >> "$GITHUB_STEP_SUMMARY"

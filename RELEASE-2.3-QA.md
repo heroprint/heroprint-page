@@ -1,0 +1,3 @@
+## HEROPRINT QA sandbox (initial release)
+
+Independent deployment via STRATO QA sandbox, main branch, confirmation QA. Requires QA_DB_HOST, QA_DB_NAME, QA_DB_USER, QA_DB_PASSWORD and existing STRATO SSH secrets. Uses only synthetic data. Initial login uses the existing admin credentials but independent HEROPRINTQA cookie. No real mail or push, no public portal, file upload/download, settings or scheduler. Mobile preview uses real iframe width, not iOS emulation. No reset button yet. Production deployment is independent; production version labels unchanged. Verify QA host DB isolation and CI before deployment. No real data imported. Private configuration outside document root. QA setup can be repeated without deleting test data.
