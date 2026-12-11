@@ -21,12 +21,35 @@ concurrency:
   group: heroprint-production
   cancel-in-progress: false
 jobs:
+  preflight:
+    runs-on: ubuntu-24.04
+    outputs:
+      operation: ${{ steps.validate.outputs.operation }}
+    steps:
+      - name: Validate deployment request
+        id: validate
+        shell: bash
+        env:
+          REQUESTED_ACTION: ${{ github.event.inputs.action }}
+          CONFIRMATION: ${{ github.event.inputs.confirmation }}
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_REF" == refs/heads/main ]] || { echo "::error::Select branch main"; exit 1; }
+          case "$REQUESTED_ACTION" in
+            deploy) expected=DEPLOY ;;
+            rollback) expected=ROLLBACK ;;
+            *) echo "::error::Missing or invalid action input"; exit 1 ;;
+          esac
+          [[ "$CONFIRMATION" == "$expected" ]] || { echo "::error::Confirmation must exactly match $expected"; exit 1; }
+          echo "operation=$REQUESTED_ACTION" >> "$GITHUB_OUTPUT"
+          echo "Preflight accepted: $REQUESTED_ACTION"
   quality:
-    if: github.ref == 'refs/heads/main' && inputs.action == 'deploy' && inputs.confirmation == 'DEPLOY'
+    needs: preflight
+    if: needs.preflight.outputs.operation == 'deploy'
     uses: ./.github/workflows/php-checks.yml
   production:
-    needs: quality
-    if: always() && github.ref == 'refs/heads/main' && ((inputs.action == 'deploy' && inputs.confirmation == 'DEPLOY' && needs.quality.result == 'success') || (inputs.action == 'rollback' && inputs.confirmation == 'ROLLBACK'))
+    needs: [preflight, quality]
+    if: always() && needs.preflight.result == 'success' && ((needs.preflight.outputs.operation == 'deploy' && needs.quality.result == 'success') || needs.preflight.outputs.operation == 'rollback')
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     environment: production
@@ -37,8 +60,8 @@ jobs:
       SFTP_PORT: ${{ secrets.STRATO_SFTP_PORT }}
       SFTP_PATH: ${{ secrets.STRATO_SFTP_PATH }}
       SFTP_KNOWN_HOSTS: ${{ secrets.STRATO_SFTP_KNOWN_HOSTS }}
-      ACTION: ${{ inputs.action }}
-      ROLLBACK_ID: ${{ inputs.release_id }}
+      ACTION: ${{ needs.preflight.outputs.operation }}
+      ROLLBACK_ID: ${{ github.event.inputs.release_id }}
     steps:
       - uses: actions/checkout@v4
       - name: Install transport tooling
