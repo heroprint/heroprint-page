@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 // Only commercial private scanning; never fall back to the public API.
-function hp_scan_ready(array $c):bool{return ($c['vt_private_enabled']??false)===true&&is_string($c['vt_api_key']??null)&&strlen($c['vt_api_key'])>=32&&function_exists('curl_init');}
+function hp_scan_ready(array $c):bool{return ($c['vt_private_enabled']??false)===true&&($c['vt_private_verified']??false)===true&&is_string($c['vt_api_key']??null)&&strlen($c['vt_api_key'])>=32&&function_exists('curl_init');}
 function hp_scan_result(array $response):string{
  $a=$response['data']['attributes']??[];
  if(($a['status']??'')!=='completed')return 'scanning';

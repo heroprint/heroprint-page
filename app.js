@@ -10,11 +10,21 @@ if(window.gsap&&window.ScrollTrigger&&!reduceMotion){
 const form=document.querySelector('#projectForm');
 if(form){
  const note=document.querySelector('#formNote');
+ const files=document.querySelector('#projectFiles');
+ let limits=null;
+ if(files)fetch('contact.php?upload_config=1',{cache:'no-store'}).then(r=>r.json()).then(r=>{
+ if(r.enabled===true&&r.limits){limits=r.limits;files.hidden=false;files.disabled=false;document.querySelector('#projectFileLimits').textContent='Maximal '+limits.count+' Dateien, '+limits.mb+' MB je Datei, '+limits.total+' MB insgesamt.';}
+ }).catch(()=>{});
+ 
  const button=form.querySelector('button[type="submit"]');
  form.addEventListener('submit',async e=>{
   e.preventDefault();
   if(button.disabled)return;
-  const data=new FormData(form);
+  if(files&&!files.disabled&&limits){
+ const selected=Array.from(files.querySelector('input[type=file]').files);
+ if(selected.length&&(selected.length>limits.count||selected.some(f=>f.size>limits.mb*1048576)||selected.reduce((a,f)=>a+f.size,0)>limits.total*1048576||!files.querySelector('input[type=checkbox]').checked)){note.textContent='Bitte Dateigrenzen und Sicherheitshinweis prüfen.';note.dataset.state='error';return;}
+ }
+ const data=new FormData(form);
   if(!data.get('cf-turnstile-response')){note.textContent='Bitte warte auf die Sicherheitsprüfung.';note.dataset.state='error';return;}
   button.disabled=true;button.setAttribute('aria-busy','true');const originalLabel=button.textContent;button.textContent='Wird gesendet …';note.textContent='Anfrage wird gesendet …';note.dataset.state='pending';
   try{

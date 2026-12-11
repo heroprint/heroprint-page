@@ -10,3 +10,5 @@ ALTER TABLE hp_project_files ADD COLUMN IF NOT EXISTS scan_id VARCHAR(250) NULL;
 ALTER TABLE hp_project_files ADD COLUMN IF NOT EXISTS scan_attempts INT UNSIGNED NOT NULL DEFAULT 0;
 ALTER TABLE hp_project_files ADD COLUMN IF NOT EXISTS scan_after DATETIME NULL;
 ALTER TABLE hp_project_files ADD COLUMN IF NOT EXISTS scanned_at DATETIME NULL;
+
+INSERT IGNORE INTO hp_settings VALUES ('public_upload_enabled','0');

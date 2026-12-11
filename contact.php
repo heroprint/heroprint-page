@@ -39,10 +39,18 @@ function limitRequests(string $dir, string $key, int $max, int $window): void {
     } finally { if (is_resource($file)) fclose($file); }
 }
 
+if (($_SERVER['REQUEST_METHOD']??'')==='GET'&&($_GET['upload_config']??'')==='1'){
+ try{
+ $config=require dirname(__DIR__).'/heroprint-private/contact-config.php';
+ require __DIR__.'/lib/database.php';require __DIR__.'/lib/project_files.php';
+ $db=hp_db($config);$enabled=hp_public_upload_enabled($db,$config);
+ reply(200,'Upload configuration',['enabled'=>$enabled,'limits'=>$enabled?hp_public_upload_limits($db):null]);
+ }catch(Throwable $e){reply(200,'Upload configuration',['enabled'=>false]);}
+}
 if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {
     header('Allow: POST'); reply(405, 'Nur POST ist erlaubt.');
 }
-if ((int)($_SERVER['CONTENT_LENGTH'] ?? 0) > 32768) reply(413, 'Anfrage zu groß.');
+if ((int)($_SERVER['CONTENT_LENGTH'] ?? 0) > 65*1048576) reply(413, 'Anfrage zu groß.');
 if (field('website') !== '') reply(400, 'Anfrage abgelehnt.');
 $name = field('name'); $email = field('email'); $project = field('project'); $url = field('model_url'); $token = field('cf-turnstile-response'); $phone=field('phone');
 if(strlen($phone)>80||!preg_match('~^[0-9+()./ -]*$~D',$phone))reply(400,'Bitte prüfe deine Telefonnummer.');
@@ -87,10 +95,16 @@ try {
     $stage = 'database';
     require __DIR__ . '/lib/database.php';
     $db = hp_db($config);
+    require __DIR__.'/lib/project_files.php';
+    $hasFiles=isset($_FILES['files'])&&is_array($_FILES['files']['error']??null)&&array_filter($_FILES['files']['error'],static fn($e)=>$e!==UPLOAD_ERR_NO_FILE);
+    if($hasFiles&&(!hp_public_upload_enabled($db,$config)||field('scan_notice')!=='1'))reply(400,'Dateiupload derzeit nicht freigegeben oder Sicherheitshinweis fehlt.');
+    if(!$hasFiles&&(int)($_SERVER['CONTENT_LENGTH']??0)>32768)reply(413,'Anfrage zu groß.');
     // Persist before attempting any email; failures never discard the request.
     $stored = hp_store_unique($db, $name, $email, $url, $project, (int)($config['duplicate_window_seconds'] ?? 600),$phone);
     $requestId = $stored['request_id'];
     if ($stored['duplicate']) reply(200, 'Deine identische Anfrage ist bereits angekommen. Du musst sie nicht erneut absenden.', $stored);
+    $uploadError=false;
+    if($hasFiles){try{hp_project_upload($db,$requestId,$_FILES['files'],true,true);}catch(Throwable $e){$uploadError=true;}}
     $internalSent = false; $customerSent = false;
     try {
     $stage = 'mailer-library';
