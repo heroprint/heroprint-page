@@ -27,13 +27,13 @@ function hp_workflow_manual(PDO $db,string $name,string $email,string $phone,str
  if($name===''||strlen($name)>480||strlen($project)>20000||$project===''||($email!==''&&!filter_var($email,FILTER_VALIDATE_EMAIL))||strlen($email)>254||!in_array($channel,['visit','phone','email','other'],true)||!in_array($dev,['none','prototype','cad'],true))throw new InvalidArgumentException('Kontaktdaten oder Projekt ungültig.');
  hp_workflow_phone($phone);
  $year=(int)(new DateTimeImmutable('now',new DateTimeZone('Europe/Berlin')))->format('Y');
- $db->beginTransaction();try{
+ $own=!$db->inTransaction();if($own)$db->beginTransaction();try{
  $db->prepare('INSERT INTO request_sequences(request_year,last_number) VALUES (?,1) ON DUPLICATE KEY UPDATE last_number=last_number+1')->execute([$year]);
  $q=$db->prepare('SELECT last_number FROM request_sequences WHERE request_year=? FOR UPDATE');$q->execute([$year]);$id=sprintf('HP-%04d-%04d',$year,(int)$q->fetchColumn());
  $db->prepare("INSERT INTO requests(request_id,name,email,phone,model_url,project,contact_channel,internal_mail,customer_mail) VALUES (?,?,?,?,'',?,?,'manual','manual')")->execute([$id,$name,$email,$phone,$project,$channel]);
  $db->prepare('INSERT INTO hp_workflow(request_id,development) VALUES (?,?)')->execute([$id,$dev]);
- $db->prepare("INSERT INTO request_history(request_id,event) VALUES (?,'Manuell angelegt')")->execute([$id]);$db->commit();return $id;
- }catch(Throwable $e){if($db->inTransaction())$db->rollBack();throw $e;}
+ $db->prepare("INSERT INTO request_history(request_id,event) VALUES (?,'Manuell angelegt')")->execute([$id]);if($own)$db->commit();return $id;
+ }catch(Throwable $e){if($own&&$db->inTransaction())$db->rollBack();throw $e;}
 }
 
 function hp_workflow_lane(array $r):string{
@@ -47,4 +47,15 @@ function hp_workflow_lane(array $r):string{
  }
  if(!empty($r['quote_id']))return 'quote';
  return 'intake';
+}
+
+function hp_mobile_phase(array $r,?array $w,?array $quote,?array $order,int $remaining,bool $invoiced):string{
+ $w=$w??[];
+ if(!empty($r['archived'])||in_array($r['status']??'',['Abgelehnt','Storniert','Abgeschlossen'],true)||in_array($order['status']??'',['cancelled','completed'],true))return 'closed';
+ if(in_array($w['development']??'none',['cad','prototype','review','change'],true))return 'development';
+ if(!$order){if($quote||($w['intake_done']??0)||in_array($r['entry_kind']??'',['quote','order'],true)||($w['development']??'')==='approved')return 'quote';return 'intake';}
+ if(in_array($w['handover']??'',['collected','shipped','delivered'],true)||($order['status']??'')==='shipped')return 'finance';
+ if(($w['payment_terms']??'')==='prepaid'&&$remaining>0&&in_array($w['production']??'none',['none','planned'],true))return 'finance';
+ if(($w['production']??'')==='ready'||($w['handover']??'')==='ready')return 'handover';
+ return 'production';
 }

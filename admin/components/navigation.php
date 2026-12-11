@@ -4,18 +4,20 @@ declare(strict_types=1);
 function hp_admin_nav(string $active): void {
     $items = [
         'dashboard'=>['dashboard.php','Home','dashboard'],
-        'requests'=>['./','Vorgänge','inbox'],
+        'requests'=>['board.php','Vorgänge','inbox'],
+        'new'=>['new.php','Neu','plus'],
         'board'=>['board.php','Board','dashboard'],
         'quotes'=>['quotes.php','Angebote','file'],
         'orders'=>['orders.php','Aufträge','package'],
         'processing'=>['processing.php','Abwicklung','wallet'],
-        'customers'=>['quotes.php?view=customers','Kunden','users'],
+        'customers'=>['clients.php','Kunden','users'],
         'messages'=>['quotes.php?view=messages','Ausgang','send'],
         'inbox'=>['inbox.php','Post','mail'],
         'settings'=>['settings.php','Einstellungen','settings'],
     ];
-    $primary=['dashboard','requests','board','inbox'];
+    $primary=['dashboard','requests','new','inbox'];
     $icons=[
+        'plus'=>'M12 5v14 M5 12h14',
         'dashboard'=>'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',
         'inbox'=>'M4 4h16l2 10v6H2v-6z M2 14h6l2 3h4l2-3h6',
         'file'=>'M6 3h8l4 4v14H6z M14 3v5h5 M9 13h6 M9 17h6',
